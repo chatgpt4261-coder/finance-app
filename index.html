@@ -1117,8 +1117,8 @@ function capitalChart(points) {
   $("cap-ends").innerHTML = "<span>" + esc(first.title) + " <b>" + esc(mln(first.value)) + "</b></span><span>"
                           + esc(last.title) + " <b>" + esc(mln(last.value)) + "</b></span>";
   function pick(ev) {
-    var r = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
-    var i = Math.round((px / r.width * W - left) / (W - left - right) * (points.length - 1));
+    var x = svgX(svg, ev.touches ? ev.touches[0].clientX : ev.clientX);
+    var i = Math.round((x - left) / (W - left - right) * (points.length - 1));
     show(Math.max(0, Math.min(points.length - 1, i)), true);
   }
   svg.addEventListener("pointerdown", pick);
@@ -1127,6 +1127,15 @@ function capitalChart(points) {
 }
 
 /** Пары столбиков «доход / расход» за 12 месяцев, касание - месяц, оба значения и разность. */
+function svgX(svg, clientX) {
+  var m = svg.getScreenCTM && svg.getScreenCTM(), r = svg.getBoundingClientRect();
+  if (!m || !svg.createSVGPoint) return (clientX - r.left) / (r.width || 1) * svg.viewBox.baseVal.width;
+  var p = svg.createSVGPoint();
+  p.x = clientX;
+  p.y = r.top;
+  return p.matrixTransform(m.inverse()).x;
+}
+
 function flowChart(flows) {
   var svg = $("flow-chart");
   if (!svg) return;
@@ -1178,8 +1187,7 @@ function flowChart(flows) {
   }
   show(flows.length - 1, false);
   svg.addEventListener("pointerdown", function (ev) {
-    var r = svg.getBoundingClientRect();
-    show(Math.max(0, Math.min(flows.length - 1, Math.floor((ev.clientX - r.left) / r.width * flows.length))), true);
+    show(Math.max(0, Math.min(flows.length - 1, Math.floor(svgX(svg, ev.clientX) / slot))), true);
   });
 }
 
