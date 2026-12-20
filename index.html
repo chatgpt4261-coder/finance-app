@@ -196,6 +196,9 @@
 #settings-body p {
   overflow-wrap: anywhere;
 }
+
+/* Подсветка выбранного месяца на графике доходов и расходов */
+.chart .pick { fill: currentColor; fill-opacity: 0.12; }
 </style>
 </head>
 <body>
@@ -1160,7 +1163,11 @@ function flowChart(flows) {
     t.textContent = MONTHS_SHORT[Number(f.key.slice(5)) - 1];
     svg.appendChild(t);
   });
+  var mark = svgEl("rect", { x: 0, y: top, width: slot, height: H - top - bottom, rx: 4, "class": "pick", opacity: 0 });
+  svg.insertBefore(mark, svg.firstChild);
   function show(i, active) {
+    mark.setAttribute("x", slot * i);
+    mark.setAttribute("opacity", active ? 1 : 0);
     var f = flows[i], nd = "нет данных";
     bars.forEach(function (pair, j) {
       pair.forEach(function (b) { if (b) b.setAttribute("opacity", !active || j === i ? 1 : 0.45); });
