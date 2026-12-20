@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+  <meta charset="utf-8">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    /* Цвета темы приходят из Telegram (applyTheme); здесь - значения для светлой темы без Telegram. */
+    :root { --bg: #ffffff; --text: #1c1c1e; --hint: #8e8e93; --accent: #2481cc; --accent-text: #ffffff;
+            --card: #f2f2f7; --error: #d93025; --warn: #b26a00; --input: #fff7d6; --line: rgba(127,127,127,.22);
+            /* Итоги месяца: цвета состояния подобраны по контрасту к фону карточки (>= 3:1) в обеих темах */
+            --good: #0b8a1e; --bad: #d9480f; --good-track: rgba(11,138,30,.18); --bad-track: rgba(217,72,15,.18);
+            /* Серии графиков (навык dataviz, validate_palette.js: светлая #f2f2f7 и #fff - все проверки пройдены) */
+            --s-cap: #257de0; --s-inc: #009a7e; --s-exp: #257de0; }
+    html.dark { --good: #22a845; --bad: #ee6a1f; --good-track: rgba(34,168,69,.25); --bad-track: rgba(238,106,31,.25);
+                /* тёмные #1c1c1e и #232e3c - все проверки пройдены */
+                --s-cap: #338ced; --s-inc: #00a888; --s-exp: #338ced; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 12px 12px 140px; background: var(--bg); color: var(--text);
+           font: 16px/1.35 -apple-system, system-ui, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+    h1 { font-size: 20px; margin: 4px 0 2px; }
+    h2 { font-size: 17px; margin: 22px 0 8px; }
+    .sub { color: var(--hint); font-size: 13px; margin-bottom: 12px; }
+    .msg { background: var(--card); border-radius: 12px; padding: 12px; margin: 12px 0; }
+    .line { padding: 6px 0; border-top: 1px solid var(--line); }
+    .ver { color: var(--hint); font-size: 11px; text-align: center; margin-top: 24px; }
+    .old { color: var(--warn); }
+    .muted { color: var(--hint); font-size: 13px; }
+
+    /* ---- Итоги: «Капитал» и линия за все годы ---- */
+    .hero { background: var(--card); border-radius: 16px; padding: 14px 14px 10px; }
+    .hl { color: var(--hint); font-size: 13px; }
+    .hv { font-size: clamp(32px, 11.5vw, 52px); font-weight: 700; line-height: 1.05; margin: 2px 0 6px;
+          letter-spacing: -0.02em; overflow-wrap: anywhere; }
+    .hs { font-size: 14px; }
+    .chart { display: block; width: 100%; touch-action: pan-y; }
+    .chart text { fill: var(--hint); font-size: 10px; paint-order: stroke; stroke: var(--card); stroke-width: 3px;
+                  stroke-linejoin: round; }
+    .grid { stroke: var(--line); stroke-width: 1; }
+    .readout { font-size: 13px; min-height: 18px; margin-top: 2px; }
+    .ends { display: flex; justify-content: space-between; color: var(--hint); font-size: 12px; margin-top: 4px; }
+    .ends b { color: var(--text); font-weight: 600; }
+    details.tbl { margin-top: 6px; font-size: 13px; }
+    details.tbl summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { padding: 4px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
+    td:first-child, th:first-child { text-align: left; }
+    th { color: var(--hint); }
+
+    /* ---- плитки месяца ---- */
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .tile { background: var(--card); border-radius: 12px; padding: 10px 10px 10px 11px; min-width: 0;
+            border-left: 3px solid transparent; }
+    .tile.good { border-left-color: var(--good); }
+    .tile.bad { border-left-color: var(--bad); }
+    .tl { font-size: 13px; color: var(--hint); }
+    .tv { font-size: 19px; font-weight: 600; margin: 2px 0 6px; overflow-wrap: anywhere; }
+    .meter { height: 6px; border-radius: 3px; overflow: hidden; background: rgba(127,127,127,.2); }
+    .good .meter { background: var(--good-track); }
+    .bad .meter { background: var(--bad-track); }
+    .meter i { display: block; height: 100%; border-radius: 3px; }
+    .good .meter i { background: var(--good); }
+    .bad .meter i { background: var(--bad); }
+    .tp { font-size: 13px; font-weight: 600; margin-top: 5px; }
+    .tp b { display: inline-block; width: 1.1em; }
+    .good .tp b { color: var(--good); }
+    .bad .tp b { color: var(--bad); }
+    .tm { color: var(--hint); font-size: 12px; margin-top: 4px; line-height: 1.35; overflow-wrap: anywhere; }
+
+    /* ---- доходы и расходы, состав ---- */
+    .panel { background: var(--card); border-radius: 12px; padding: 12px; }
+    .legend { display: flex; gap: 14px; font-size: 13px; margin-bottom: 6px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px;
+                vertical-align: -1px; }
+    .part { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 0;
+            border-top: 1px solid var(--line); font-size: 15px; }
+    .part:first-child { border-top: 0; }
+    .part .pv { text-align: right; }
+    .part .ps { color: var(--hint); font-size: 12px; text-align: right; }
+    .share { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(127,127,127,.15); }
+    .share i { display: block; height: 100%; border-radius: 2px; background: var(--s-cap); }
+    .share.neg i { background: var(--hint); }
+    .part.sum { font-weight: 600; border-top: 2px solid var(--line); }
+
+    /* ---- Остатки ---- */
+    .search { width: 100%; font-size: 17px; padding: 10px 12px; border-radius: 10px; border: 0;
+              background: var(--card); color: var(--text); margin-bottom: 6px; }
+    details.grp { background: var(--card); border-radius: 12px; margin: 8px 0; padding: 0 12px; }
+    details.grp > summary { list-style: none; display: flex; justify-content: space-between; align-items: baseline;
+                            gap: 8px; padding: 12px 0; cursor: pointer; }
+    details.grp > summary::-webkit-details-marker { display: none; }
+    details.grp > summary::before { content: "›"; display: inline-block; width: 12px; color: var(--hint);
+                                    transition: transform .15s; }
+    details.grp[open] > summary::before { transform: rotate(90deg); }
+    .gname { font-weight: 600; flex: 1; }
+    .gsum { color: var(--hint); font-size: 14px; white-space: nowrap; }
+    .hint { color: var(--hint); font-size: 13px; margin: 0 0 8px; }
+    .item { border-top: 1px solid var(--line); }
+    .row1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; padding: 10px 0;
+            cursor: pointer; }
+    .row1:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+    .label { font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+    .cur { color: var(--hint); font-size: 12px; margin-left: 4px; }
+    .meta { text-align: right; white-space: nowrap; font-size: 15px; }
+    .meta small { display: block; color: var(--hint); font-size: 12px; }
+    .meta small.old { color: var(--warn); }
+    .item.changed .meta > span { color: var(--accent); font-weight: 600; }
+    .edit { padding: 0 0 12px; }
+    input.amt { width: 100%; font-size: 18px; padding: 8px 10px; border-radius: 8px;
+                border: 1px solid rgba(127,127,127,.4); background: var(--input); color: #1c1c1e; }
+    input.amt.changed { border: 2px solid var(--accent); }
+    input.amt.bad { border: 2px solid var(--error); }
+    .err { color: var(--error); font-size: 13px; margin-top: 4px; }
+    .was { color: var(--hint); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
+
+    /* ---- Доходы: прибавление и исправление записи ---- */
+    .mlabel { color: var(--hint); font-size: 13px; margin-bottom: 4px; }
+    .now { font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+    button.link { flex: none; display: block; background: none; color: var(--accent); font-size: 14px;
+                  padding: 8px 0 0; border-radius: 0; text-align: left; }
+    button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .rh { color: var(--hint); font-size: 13px; margin-top: 10px; }
+    /* пока открыто поле ввода - запас внизу, чтобы и поле последней строки можно было поднять к верху экрана */
+    body.editing { padding-bottom: 70vh; }
+
+    /* ---- нижние панели: кнопки и вкладки ---- */
+    .bar { position: fixed; left: 0; right: 0; bottom: 58px; padding: 8px 12px; background: var(--bg);
+           display: flex; gap: 8px; }
+    button { flex: 1; font-size: 17px; padding: 12px; border: 0; border-radius: 10px;
+             background: var(--accent); color: var(--accent-text); }
+    button.second { background: var(--card); color: var(--text); }
+    button:disabled { opacity: .45; }
+    .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--bg);
+            border-top: 1px solid var(--line); padding: 4px 8px 14px; }
+    .tabs button { background: transparent; color: var(--hint); font-size: 15px; padding: 10px 4px; border-radius: 8px; }
+    .tabs button[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+    .badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px;
+             background: var(--accent); color: var(--accent-text); font-size: 12px; line-height: 18px; }
+    @media (prefers-reduced-motion: reduce) { details.grp > summary::before { transition: none; } }
+  #manage,
+.close {
+  float: right;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  background: none;
+  border: 0;
+  padding: 5px;
+}
+#settings {
+  color: var(--text);
+  background: var(--bg);
+  border: none;
+  border-radius: 18px;
+  width: min(92vw,560px);
+  max-height: 88dvh;
+  padding: 16px;
+}
+#settings::backdrop {
+  background: #0006;
+}
+#settings h2 {
+  margin-top: 6px;
+  font-size: 16px;
+}
+#settings label {
+  display: block;
+  font-size: 14px;
+  padding: 6px 0;
+}
+#settings input,
+#settings select {
+  font: inherit;
+  font-size: 16px;
+  background: var(--card);
+  color: inherit;
+  border: 1px solid var(--line);
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  margin: 5px 0;
+}
+#settings-body button {
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 12px 16px;
+  margin: 12px 0 0;
+  width: 100%;
+  border-radius: 12px;
+  font: inherit;
+  border: none;
+}
+#settings-error {
+  color: var(--error);
+}
+#settings-body p {
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+  <button id="manage" hidden type="button">Настройки месяца</button>
+<h1>Финансы</h1>
+<dialog id="settings">
+  <form method="dialog"><button class="close" aria-label="Закрыть">Закрыть</button></form>
+  <h2>Управление месяцем</h2>
+  <div id="settings-body"></div>
+  <p id="settings-error" role="alert"></p>
+</dialog>
+
+  <div class="sub" id="sub">Загрузка…</div>
+  <div id="main">
+    <div id="tab-sum"></div>
+    <div id="tab-input" hidden></div>
+    <div id="tab-inc" hidden></div>
+    <div id="tab-review" hidden></div>
+  </div>
+  <div class="ver">версия 3.0.0</div>
+  <div class="bar" id="bar" style="display:none"></div>
+  <nav class="tabs" id="tabs" role="tablist" style="display:none">
+    <button type="button" role="tab" id="t-sum" aria-selected="true">Итоги</button>
+    <button type="button" role="tab" id="t-input" aria-selected="false">Остатки</button>
+    <button type="button" role="tab" id="t-inc" aria-selected="false">Доходы</button>
+  </nav>
+
+<script>
+// Разбор ввода - те же функции, что на сервере (logic.gs).
+// Сгенерировано командой `python -m finance apps-script-labels` из finance/layout2.py.
+// Не править руками: после правки layout2 запустить команду заново.
+var LABELS = {
+  "range": "A1:E300",
+  "v2Mark": "формат 2",
+  "v2MarkCell": "E1",
+  "months": [
+    "Январь",
+    "Февраль",
+    "Март",
+    "Апрель",
+    "Май",
+    "Июнь",
+    "Июль",
+    "Август",
+    "Сентябрь",
+    "Октябрь",
+    "Ноябрь",
+    "Декабрь"
+  ],
+  "blocks": {
+    "summary": "ИТОГИ МЕСЯЦА",
+    "balances": "ОСТАТКИ",
+    "income": "ДОХОДЫ",
+    "expenses": "РАСХОДЫ",
+    "balance": "БАЛАНС",
+    "year": "{year} ПО МЕСЯЦАМ",
+    "kpm": "КАКПОМАСЛУ ПО МЕСЯЦАМ",
+    "insurance": "СРОКИ: СТРАХОВКИ",
+    "rates": "КУРСЫ",
+    "personal": "ЛИЧНОЕ (ВНЕ КАПИТАЛА)"
+  },
+  "lists": {
+    "money": {
+      "block": "balances",
+      "head": "Деньги",
+      "total": "Итого деньги"
+    },
+    "reserve": {
+      "block": "balances",
+      "head": "Резервы",
+      "total": "Итого резервы"
+    },
+    "invest": {
+      "block": "balances",
+      "head": "Инвестиции",
+      "total": "Итого инвестиции"
+    },
+    "personal": {
+      "block": "personal",
+      "head": "Личное",
+      "total": "Итого личное"
+    },
+    "incomes": {
+      "block": "income",
+      "head": "Активный доход",
+      "total": "Итого активный"
+    },
+    "passive": {
+      "block": "income",
+      "head": "Пассивный доход",
+      "total": "Итого пассивный"
+    },
+    "budget_lines": {
+      "block": "expenses",
+      "head": "Статьи бюджета",
+      "total": "Итого статьи"
+    },
+    "reserve_spend": {
+      "block": "expenses",
+      "head": "Траты из резерва",
+      "total": "Итого из резерва"
+    },
+    "assets": {
+      "block": "balance",
+      "head": "Активы",
+      "total": "Всего активы"
+    },
+    "property": {
+      "block": "balance",
+      "head": "Имущество",
+      "total": "Всего имущество"
+    },
+    "debts": {
+      "block": "balance",
+      "head": "Долги",
+      "total": "Всего долги"
+    },
+    "insurance": {
+      "block": "insurance",
+      "head": "Что",
+      "total": "Всего страховок"
+    }
+  },
+  "positionLists": [
+    "money",
+    "reserve",
+    "invest",
+    "personal"
+  ],
+  "valuationList": "assets",
+  "incomeLists": [
+    "incomes",
+    "passive",
+    "reserve_spend"
+  ],
+  "summary": {
+    "earned": "Заработали",
+    "spent": "Потратили",
+    "saved": "Сохранили",
+    "saved_pct": "% сохранённого",
+    "capital": "Капитал",
+    "growth": "Рост за месяц",
+    "months": "Денег хватит, мес"
+  },
+  "fixed": {
+    "cur.RUB": {
+      "block": "balances",
+      "label": "RUB"
+    },
+    "cur.USD": {
+      "block": "balances",
+      "label": "USD"
+    },
+    "cur.EUR": {
+      "block": "balances",
+      "label": "EUR"
+    },
+    "cur.CNY": {
+      "block": "balances",
+      "label": "CNY"
+    },
+    "cur.total": {
+      "block": "balances",
+      "label": "Изменение денег, ₽"
+    },
+    "bal.money": {
+      "block": "balance",
+      "label": "Деньги из «Остатков»"
+    },
+    "bal.capital": {
+      "block": "balance",
+      "label": "КАПИТАЛ"
+    },
+    "bal.prev": {
+      "block": "balance",
+      "label": "Капитал прошлого месяца"
+    },
+    "bal.growth": {
+      "block": "balance",
+      "label": "Рост капитала"
+    },
+    "bal.share": {
+      "block": "balance",
+      "label": "Доля активов в капитале"
+    },
+    "rate.USD": {
+      "block": "rates",
+      "label": "USD, ₽"
+    },
+    "rate.EUR": {
+      "block": "rates",
+      "label": "EUR, ₽"
+    },
+    "rate.CNY": {
+      "block": "rates",
+      "label": "CNY, ₽"
+    },
+    "rate.GOLD": {
+      "block": "rates",
+      "label": "Золото, $ за унцию"
+    }
+  },
+  "balanceLines": {
+    "reserve": "Резервы из «Остатков»",
+    "invest": "Инвестиции из «Остатков»"
+  },
+  "currencies": [
+    "RUB",
+    "USD",
+    "EUR",
+    "CNY"
+  ],
+  "history": {
+    "sheet": "история",
+    "header": [
+      "Месяц",
+      "Лист",
+      "Капитал",
+      "Доход",
+      "Расход",
+      "Источник капитала",
+      "Источник дохода",
+      "Источник расхода"
+    ]
+  }
+};
+
+if (typeof module !== "undefined") module.exports = { LABELS: LABELS };
+
+var COL={A:0,B:1,C:2,D:3,E:4};
+var KPI_COLUMNS = {
+  earned: ["main", "avg", "plan"], spent: ["main", "avg", "plan"], saved: ["main", "avg", "plan"],
+  saved_pct: ["main", "avg", "plan"], capital: ["main"], growth: ["main", "pct"], months: ["main"],
+};
+
+// Какое значение за месяц лучше плана: у расходов - меньшее, у остальных плиток - большее.
+var KPI_BETTER = { earned: "more", spent: "less", saved: "more", saved_pct: "more" };
+
+// Строки «Итогов месяца», которые Mini App не показывает (решение владельца 19.12.2026), даже если они есть в листе.
+var KPI_HIDDEN = { months: true };
+
+/** Сравнение месяца (B) с планом (D) по числам: {ratio, good} или null, если плана или числа месяца нет. */
+
+function labels_() {
+  if (typeof LABELS !== "undefined") return LABELS;
+  return require("./labels.gs").LABELS;
+}
+function text_(v) {
+  return v === null || v === undefined ? "" : String(v).trim();
+}
+function parseAmount(input) {
+  var s = String(input === null || input === undefined ? "" : input).replace(/[\s  ]/g, "");
+  if (!s) return { ok: false, error: "пусто" };
+  if (s.charAt(0) === "=") s = s.slice(1);
+  if (!/^[+-]?\d+(?:[.,]\d+)?(?:[+-]\d+(?:[.,]\d+)?)*$/.test(s)) {
+    return { ok: false, error: "только число или сумма чисел, например 125,50 или 100+200" };
+  }
+  var terms = s.replace(/,/g, ".").match(/[+-]?\d+(?:\.\d+)?/g);
+  var total = terms.reduce(function (acc, t) { return acc + Number(t); }, 0);
+  return { ok: true, total: Math.round(total * 100) / 100, terms: terms, isSum: terms.length > 1 };
+}
+function formulaToInput(formula) {
+  return text_(formula).replace(/^=/, "").replace(/\./g, ",");
+}
+function parseExpression(input) {
+  var s = String(input === null || input === undefined ? "" : input).replace(/[\s\u00a0\u202f]/g, "");
+  if (s.charAt(0) === "=") s = s.slice(1);
+  if (!s) s = "0";
+  var NUM_RE_ = "\\d+(?:[.,]\\d+)?";   // внутри функции: её текст уходит на страницу (doGet, clientCode)
+  var re = new RegExp("^[+-]?" + NUM_RE_ + "(?:\\*" + NUM_RE_ + ")*(?:[+-]" + NUM_RE_ + "(?:\\*" + NUM_RE_ + ")*)*$");
+  if (!re.test(s)) return { ok: false, error: "только числа со знаками + - *, например 1 000 + 34,50" };
+  var terms = s.replace(/,/g, ".").match(/[+-]?[^+-]+/g);
+  var total = terms.reduce(function (acc, t) {
+    var sign = t.charAt(0) === "-" ? -1 : 1;
+    return acc + sign * t.replace(/^[+-]/, "").split("*").reduce(function (m, x) { return m * Number(x); }, 1);
+  }, 0);
+  return { ok: true, total: Math.round(total * 100) / 100, terms: terms,
+           isNumber: terms.length === 1 && terms[0].indexOf("*") < 0 };
+}
+function simpleFormula(formula) {
+  var f = text_(formula);
+  return !f || parseExpression(f).ok;
+}
+function launchFromHash(hash) {
+  var s = String(hash || "").replace(/^#/, "");
+  function param(name) {
+    var m = s.match(new RegExp("(?:^|&)" + name + "=(.*?)(?=&tgWebApp[A-Za-z]*=|$)"));
+    if (!m) return "";
+    var v = m[1];
+    if (v.indexOf("=") < 0 && v.indexOf("%") >= 0) {
+      try { v = decodeURIComponent(v); } catch (e) { return ""; }
+    }
+    return v;
+  }
+  var theme = null;
+  try { theme = JSON.parse(param("tgWebAppThemeParams") || "null"); } catch (e) { theme = null; }
+  return { initData: param("tgWebAppData"), theme: theme && typeof theme === "object" ? theme : null };
+}
+function planOf_(key, nums) {
+  var m = nums[COL.B], p = nums[COL.D];
+  if (typeof m !== "number" || typeof p !== "number" || !(p > 0)) return null;
+  return { ratio: m / p, good: KPI_BETTER[key] === "less" ? m <= p : m >= p };
+}
+function kpiFromDisplay(display, values) {
+  var S = labels_().summary;
+  var problems = [], items = [];
+  Object.keys(S).filter(function (key) { return !KPI_HIDDEN[key]; }).forEach(function (key) {
+    var found = [];
+    display.forEach(function (row, i) { if (text_(row[COL.A]) === S[key]) found.push(i); });
+    if (found.length !== 1) {
+      problems.push("строка «" + S[key] + "» " + (found.length ? "найдена " + found.length + " раза" : "не найдена"));
+      return;
+    }
+    var row = display[found[0]], shown = {};
+    (KPI_COLUMNS[key] || ["main"]).forEach(function (name, i) { shown[name] = text_(row[COL.B + i]); });
+    var item = { key: key, label: S[key], values: shown };
+    if (values) {
+      var nums = values[found[0]] || [];
+      if (key in KPI_BETTER) item.plan = planOf_(key, nums);
+      if (key === "growth") item.positive = typeof nums[COL.B] === "number" && nums[COL.B] > 0;
+      item.num = typeof nums[COL.B] === "number" ? nums[COL.B] : null;
+    }
+    items.push(item);
+  });
+  if (problems.length) return { error: "Итоги месяца: " + problems.join("; ") };
+  return { items: items };
+}
+function monthKey_(year, month) {
+  return year + "-" + (month < 10 ? "0" : "") + month;
+}
+function monthTitle_(year, month) {
+  return labels_().months[month - 1] + " " + year;
+}
+function prevMonth_(year, month) {
+  return month === 1 ? [year - 1, 12] : [year, month - 1];
+}
+function historySeries(rows, year, month, now) {
+  var H = labels_().history;
+  if (!rows || !rows.length) return { error: "История месяцев не собрана: на маке запустите python -m finance history --apply" };
+  var head = rows[0].slice(0, H.header.length).map(text_);
+  if (head.join("|") !== H.header.join("|")) {
+    return { error: "Лист «" + H.sheet + "»: шапка не совпадает, пересоберите историю командой python -m finance history --apply" };
+  }
+  var nn = function (v) { return typeof v === "number" ? v : null; };
+  var byKey = {};
+  rows.slice(1).forEach(function (r) {
+    var key = text_(r[0]);
+    if (/^\d{4}-\d{2}$/.test(key)) byKey[key] = { capital: nn(r[2]), income: nn(r[3]), expense: nn(r[4]) };
+  });
+  var curKey = monthKey_(year, month);
+  now = now || {};
+  byKey[curKey] = { capital: nn(now.capital), income: nn(now.income), expense: nn(now.expense) };
+
+  var first = Object.keys(byKey).filter(function (k) { return k < curKey && byKey[k].capital !== null; }).sort()[0];
+  if (!first) return { error: "В истории нет ни одного месяца с капиталом: пересоберите историю командой python -m finance history --apply" };
+  var capital = [], y = Number(first.slice(0, 4)), m = Number(first.slice(5));
+  for (var guard = 0; guard < 1200; guard++) {
+    var k = monthKey_(y, m), rec = byKey[k];
+    capital.push({ key: k, title: monthTitle_(y, m), value: rec ? rec.capital : null });
+    if (k === curKey) break;
+    m += 1; if (m > 12) { m = 1; y += 1; }
+  }
+  var flows = [], ym = [year, month];
+  for (var i = 0; i < 12; i++) {
+    var key = monthKey_(ym[0], ym[1]), r = byKey[key] || {};
+    flows.unshift({ key: key, title: monthTitle_(ym[0], ym[1]),
+                    income: r.income === undefined ? null : r.income, expense: r.expense === undefined ? null : r.expense });
+    ym = prevMonth_(ym[0], ym[1]);
+  }
+  return { capital: capital, flows: flows };
+}
+// Страница содержит только адрес проекта. Проверка владельца идёт на сервере.
+const api = "https://hqgrhdtqsavvaminkoon.supabase.co/functions/v1/finance";
+let lastAttempt = null;
+async function invoke(action, params = {}) {
+  const body = { initData, action, ...params };
+  const write = action === "save" || (action === "settings" && params.preview !== undefined);
+  if (write) {
+    const identity = JSON.stringify([action, params]);
+    if (lastAttempt?.identity !== identity) lastAttempt = { identity, id: crypto.randomUUID() };
+    body.requestId = lastAttempt.id;
+  }
+  const response = await fetch(api, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    credentials: "omit",
+    body: JSON.stringify(body),
+  });
+  const value = await response.json();
+  if (!response.ok) throw Error(value.error || "Запрос отклонён");
+  if (write && lastAttempt?.id === body.requestId) lastAttempt = null;
+  return value;
+}
+function cloudCall() {
+  let success, failure;
+  const run = (promise) => promise.then(adapt).then(success).catch(failure);
+  return {
+    withSuccessHandler(fn) {
+      success = fn;
+      return this;
+    },
+    withFailureHandler(fn) {
+      failure = fn;
+      return this;
+    },
+    load() {
+      return run(invoke("load"));
+    },
+    save(_, payload) {
+      const changes = payload.map(({ row, mode, input }) => ({
+        row,
+        mode,
+        input,
+        revision: fields[row].item.revision,
+      }));
+      return run(invoke("save", { month: data.month, changes }));
+    },
+  };
+}
+function adapt(raw) {
+  const groups = {}, incomes = { groups: {}, totals: {} }, s = raw.current, g = s.g;
+  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0 };
+  for (const x of raw.items) {
+    const value = x.value === null ? null : Number(x.value);
+    if (x.kind === "rate") rates[x.code] = value;
+    if (["money", "reserve"].includes(x.kind)) quantities[x.cur] += value || 0;
+    const item = { row: x.id, label: x.label, revision: x.revision, value, formula: x.expr || "" };
+    if (["incomes", "passive", "reserve_spend"].includes(x.kind)) {
+      (incomes.groups[x.kind] ??= []).push({
+        ...item,
+        kind: "income",
+        simple: simpleFormula(item.formula),
+        display: value === null ? "" : money(value),
+        broken: false,
+      });
+      incomes.totals[x.kind] = { value: g[x.kind], display: rub(g[x.kind]) };
+    } else if (["money", "reserve", "invest", "personal", "assets"].includes(x.kind)) {
+      (groups[x.kind] ??= []).push({
+        ...item,
+        kind: x.kind === "assets" ? "company" : "position",
+        cur: x.cur,
+        share: Number(x.share),
+        worth: x.worth,
+        rub: x.worth,
+        date: x.changed ? Date.parse(x.changed + "T12:00Z") : null,
+      });
+    }
+  }
+  const names = {
+    money: "Деньги",
+    reserve: "Резервы",
+    invest: "Инвестиции",
+    business: "Доли в бизнесах",
+    property: "Имущество",
+    debts: "Долги",
+  };
+  const parts = Object.entries(names).map(([key, label]) => {
+    const value = (g[key === "business" ? "assets" : key] || 0) * (key === "debts" ? -1 : 1);
+    return { key, label, value, share: s.capital ? value / s.capital : null };
+  });
+  const composition = {
+    capital: s.capital,
+    parts,
+    currencies: Object.entries(quantities).map(([cur, amount]) => ({
+      cur,
+      amount,
+      rate: rates[cur],
+      rub: amount * rates[cur],
+    })),
+  };
+  const delta = g.income_plan - g.expense_plan;
+  const matrix = {
+    earned: [s.income, s.avg_income, g.income_plan],
+    spent: [s.expense, s.avg_expense, g.expense_plan],
+    saved: [s.saved, s.avg_saved, delta],
+    saved_pct: [
+      s.saved_pct,
+      s.avg_income ? s.avg_saved / s.avg_income : null,
+      g.income_plan ? delta / g.income_plan : null,
+    ],
+    capital: [s.capital],
+    growth: [s.growth, s.growth_pct],
+    months: [s.months],
+  };
+  const nums = [], display = [];
+  for (const [key, vals] of Object.entries(matrix)) {
+    nums.push([LABELS.summary[key], ...vals]);
+    display.push([
+      LABELS.summary[key],
+      ...vals.map((v, i) =>
+        v == null
+          ? ""
+          : key === "saved_pct" || (key === "growth" && i === 1)
+          ? (v * 100).toFixed(1).replace(".", ",") + "%"
+          : key === "months"
+          ? String(v)
+          : rub(v)
+      ),
+    ]);
+  }
+  const [year, month] = raw.month.split("-").map(Number);
+  const rows = [LABELS.history.header, ...raw.history.slice(0, -1).map(([k, c, i, e]) => [k, "", c, i, e])];
+  const history = historySeries(rows, year, month, s);
+  return {
+    ...raw,
+    history,
+    groups,
+    totals: g,
+    incomes,
+    kpi: kpiFromDisplay(display, nums),
+    composition,
+    sheet: LABELS.months[month - 1] + " " + year,
+  };
+}
+
+function consequences(before, after) {
+  const names = {
+    capital: "Капитал",
+    income: "Доход",
+    expense: "Расход",
+    saved: "Сохранили",
+    spent: "Потрачено",
+    budget_left: "Осталось в бюджете",
+    to_reserve: "В резерв",
+    growth: "Рост капитала",
+    months: "Запас в месяцах",
+    share: "Доля активов",
+  };
+  const lines = [];
+  for (const [key, label] of Object.entries(names)) {
+    if (before[key] === after[key]) continue;
+    const show = (v) =>
+      v == null ? "нет данных" : key === "months" ? v.toFixed(2) : key === "share" ? pct(v) : money(v);
+    lines.push(label + " · " + show(before[key]) + " -> " + show(after[key]));
+  }
+  return lines.length ? lines.join("\n") : "Основные итоги месяца не изменятся";
+}
+
+function setupControls() {
+  $("manage").hidden = false;
+  for (const id of ["tab-input", "tab-inc"]) {
+    $(id).querySelectorAll("input.amt, button.link").forEach((el) => el.disabled = !data.active);
+  }
+  $("manage").onclick = () => {
+    if (changes().length) return alert("Сначала сохраните изменения или отмените ввод");
+    $("settings-error").textContent = "";
+    $("settings").showModal();
+    settingsView();
+  };
+}
+function settingsView() {
+  const box = $("settings-body"),
+    items = data.items.filter((x) => !x.dacha && !(data.scheduled || []).includes(x.id));
+  const submit = (label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    box.appendChild(b);
+    b.onclick = async () => {
+      b.disabled = true;
+      const controls = box.querySelectorAll("input, select");
+      controls.forEach((el) => el.disabled = true);
+      $("settings-error").textContent = "";
+      try {
+        await fn();
+      } catch (e) {
+        $("settings-error").textContent = e.message;
+      } finally {
+        b.disabled = false;
+        controls.forEach((el) => el.disabled = false);
+      }
+    };
+  };
+  const notes = data.items.filter((x) => x.days != null && x.days <= 60)
+    .map((x) =>
+      '<p style="color:var(--' + (x.days < 0 ? "error" : "warn") + ')">' + esc(x.label) + " · " +
+      esc(x.until) + "</p>"
+    ).join("");
+  const rateNotes = Object.entries(data.lastRates || {}).filter(([, v]) => v.status !== "обновлён")
+    .map(([k, v]) => "<p>" + esc(k) + " · " + esc(v.status) + " · " + esc(v.quote ?? "нет цены") + "</p>")
+    .join("");
+  const s = data.current;
+  const annual = "<details><summary>За год и по плану</summary>" +
+    [
+      ["Доход", s.year_income],
+      ["Расход", s.year_expense],
+      ["Сохранили", s.year_saved],
+      ["Какпомаслу", s.kpm_total],
+      ["Какпомаслу в среднем", s.kpm_avg],
+      ["Осталось в бюджете", s.budget_left],
+      ["Остаток бюджета в резерв", s.to_reserve],
+    ].map(([label, v]) => "<p>" + label + " · " + esc(rub(v)) + "</p>").join("") +
+    "<p>Денег хватит, мес. · " + esc(s.months == null ? "нет данных" : s.months.toFixed(1)) + "</p>" +
+    "<p>Рост дохода · " + esc(data.annual?.growth == null ? "нет данных" : pct(data.annual.growth)) +
+    "</p></details>";
+  box.innerHTML = notes + rateNotes + annual;
+  if (!data.active) {
+    const start = new Date(data.month + "T00:00Z");
+    start.setUTCMonth(start.getUTCMonth() + 1);
+    const month = start.toISOString().slice(0, 10);
+    submit("Подготовить " + month.slice(0, 7), async () => {
+      const { preview, confirmation } = await invoke("next", { month });
+      box.innerHTML = "<p>Открыть " + esc(month.slice(0, 7)) +
+        "? Доходы и траты начнутся с нуля. Остатки, планы и даты сохранятся.</p>" +
+        "<p>Стартовый капитал " + esc(rub(preview.capital)) + "</p><p>Погашение долга " +
+        esc(rub(preview.debtDelta)) +
+        "</p><p>Переоценка " + esc(rub(preview.fxDelta)) + "</p>" +
+        Object.entries(preview.rates).map(([k, v]) =>
+          "<p>" + esc(k) + " · " + esc(v.value) + " · " + esc(v.status) + "</p>"
+        ).join("");
+      submit("Подтвердить открытие", async () => {
+        const opened = adapt(await invoke("next", { month, preview: confirmation }));
+        $("settings").close();
+        $("sub").textContent = opened.sheet;
+        done({ ...opened, written: [], conflicts: [], unchanged: [] });
+        showTab("sum");
+      });
+    });
+    return;
+  }
+  box.insertAdjacentHTML(
+    "beforeend",
+    '<label>Позиция<select id="choice">' +
+      items.map((x, i) =>
+        '<option value="' + i + '">' + esc(x.label) + (x.cur ? " · " + esc(x.cur) : "") + " (#" + x.id +
+        ")</option>"
+      ).join("") +
+      '</select></label><div id="editor"></div>',
+  );
+  const editor = $("editor");
+  function draw() {
+    const x = items[Number($("choice").value)];
+    const specs = x.kind === "insurance"
+      ? [["until", "Дата ГГГГ-ММ-ДД или ∞", x.until], ["price", "Цена или плательщик", x.price]]
+      : [["input", "Сумма или выражение", x.expr || x.value]];
+    if (x.kind === "assets") specs.push(["share", "Доля от 0 до 1", x.share]);
+    if (x.kind === "debts") specs.push(["payment", "Ежемесячный платёж", x.payment]);
+    if (
+      ["money", "reserve", "invest", "personal", "property", "insurance", "budget_lines", "assets"].includes(
+        x.kind,
+      )
+    ) {
+      specs.unshift(["label", "Название", x.label]);
+    }
+    editor.innerHTML = specs.map(([k, label, v]) =>
+      "<label>" + label + '<input id="setting-' + k + '" value="' + esc(v) + '"></label>'
+    ).join("");
+    box.querySelectorAll("button").forEach((el) => el.remove());
+    submit("Проверить", async () => {
+      const change = { row: x.id, revision: x.revision };
+      const lines = [];
+      for (const [k, label, old] of specs) {
+        let v = $("setting-" + k).value.trim();
+        if (["share", "payment"].includes(k) || (k === "price" && /^\d+,\d+$/.test(v))) {
+          v = v.replace(",", ".");
+        }
+        if (v !== String(old ?? "")) lines.push(label + " · " + (old ?? "пусто") + " -> " + v);
+        if (k === "payment" && !v && old == null) continue;
+        change[k] = v;
+      }
+      if (!lines.length) throw Error("Нет изменений");
+      const params = { month: data.month, changes: [change] };
+      const plan = await invoke("previewSettings", params);
+      if (!$("settings").open || !editor.isConnected || $("choice").value !== String(items.indexOf(x))) {
+        return;
+      }
+      const summary = consequences(plan.before, plan.after);
+      if (!confirm(x.label + "\n" + lines.join("\n") + "\n\n" + summary + "\nСохранить?")) return;
+      const saved = await invoke("settings", { ...params, preview: plan.confirmation });
+      $("settings").close();
+      done(adapt(saved));
+      if (tab === "sum") renderSummary();
+    });
+  }
+  $("choice").onchange = draw;
+  draw();
+}
+
+
+var TITLES = { money: "Деньги", reserve: "Резервы", invest: "Инвестиции", personal: "Личное (вне капитала)",
+               assets: "Оценка компании" };
+var ORDER = ["money", "reserve", "invest", "personal", "assets"];
+var VALUATION_HINT = "Сумма остатков на всех счетах компании в ПланФакте. Можно вводить суммой: 100,50+200";
+var OLD_DAYS = 7;
+var MONTHS_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+var INC_TITLES = { incomes: "Активный доход", passive: "Пассивный доход", reserve_spend: "Траты из резерва" };
+var INC_ORDER = ["incomes", "passive", "reserve_spend"];
+var INPUT_TABS = { input: "Остатки", inc: "Доходы" };
+var initData = "";
+var data = null;      // ответ load (после записи - обновлённые части)
+var fields = {};      // row -> {item, tab, start, parsed, changed}; у доходов ещё mode ("add" | "set") и total
+var tab = "sum";
+var reviewing = false; // открыт список «Проверьте изменения»
+var openRow = null;   // строка, у которой открыто поле ввода
+var result = "";      // итог последней записи (над списками «Остатков» и «Доходов»)
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, function (c) {
+  return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function money(x, cur, digits) {
+  if (typeof x !== "number") return "";
+  var s = x.toLocaleString("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: digits === undefined ? 2 : digits });
+  return cur && cur !== "RUB" ? s + " " + cur : s + " ₽";
+}
+function rub(x) { return money(x, "RUB", 0); }
+function mln(x) {
+  if (typeof x !== "number") return "";
+  return Math.abs(x) >= 1e6 ? (x / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " млн"
+                            : Math.round(x / 1e3).toLocaleString("ru-RU") + " тыс";
+}
+function pct(x) { return (x * 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + "%"; }
+function signed(x) { return (x > 0 ? "+" : "") + rub(x); }
+function daysAgo(ms) { return ms ? Math.floor((Date.parse(data.today+"T12:00Z") - ms) / 86400000) : null; }
+function day(ms) {
+  if (!ms) return "дата не стоит";
+  var d = new Date(ms), n = daysAgo(ms);
+  return d.toLocaleDateString("ru-RU", { timeZone: "UTC" }) + (n > 0 ? ", " + n + " дн. назад" : "");
+}
+/** Значение ячейки для людей: «125,50 ₽» или «100+200 = 300 ₽». */
+function shown(value, formula, cur) {
+  if (formula) return formulaToInput(formula) + " = " + money(value, cur);
+  return typeof value === "number" ? money(value, cur) : String(value || "пусто");
+}
+/** Текст ошибки сервера без технического начала «Error: » / «Exception: ». */
+function errText(e) {
+  return String(e && e.message !== undefined ? e.message : e).replace(/^\s*(?:Error|Exception):\s*/, "");
+}
+function svgEl(tag, attrs) {
+  var el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+  return el;
+}
+
+// ---- вкладка «Итоги» ----
+
+var TILES = ["earned", "spent", "saved", "saved_pct"];
+function kpiBy(kpi) {
+  var by = {};
+  ((kpi && kpi.items) || []).forEach(function (it) { by[it.key] = it; });
+  return by;
+}
+
+/** «Капитал» крупно, рост за месяц и график капитала за все месяцы истории. */
+function heroCard(kpi, history) {
+  if (!kpi || kpi.error) {
+    return '<div class="msg">Показатели не показаны. ' + esc(kpi && kpi.error)
+         + ". Остатки можно менять как обычно.</div>";
+  }
+  var dash = function (s) { return s ? esc(s) : "-"; };
+  var by = kpiBy(kpi), html = '<div class="hero" id="kpi">';
+  if (by.capital) {
+    html += '<div class="hl">' + esc(by.capital.label) + '</div><div class="hv">' + dash(by.capital.values.main) + "</div>";
+  }
+  if (by.growth) {
+    var g = by.growth.values;
+    html += '<div class="hs">' + (by.growth.positive ? "+" : "") + dash(g.main) + (g.pct ? ", " + esc(g.pct) : "")
+          + " за месяц</div>";
+  }
+  if (history && history.error) {
+    html += '<div class="msg" style="margin:10px 0 2px;padding:10px 0 0">' + esc(history.error) + "</div>";
+  } else if (history) {
+    html += '<svg class="chart" id="cap-chart" height="150" role="img" aria-label="Капитал по месяцам"></svg>'
+          + '<div class="readout" id="cap-read"></div><div class="ends" id="cap-ends"></div>'
+          + capitalTable(history.capital);
+  }
+  return html + "</div>";
+}
+
+function capitalTable(points) {
+  var rows = points.slice().reverse().map(function (p) {
+    return "<tr><td>" + esc(p.title) + "</td><td>" + (p.value === null ? "нет данных" : esc(rub(p.value))) + "</td></tr>";
+  }).join("");
+  return '<details class="tbl"><summary>Капитал таблицей</summary><table><tr><th>Месяц</th><th>Капитал</th></tr>'
+       + rows + "</table></details>";
+}
+
+function tilesHtml(kpi) {
+  if (!kpi || kpi.error) return "";
+  var dash = function (s) { return s ? esc(s) : "-"; };
+  var by = kpiBy(kpi), html = '<div class="tiles">';
+  TILES.forEach(function (key) {
+    var it = by[key];
+    if (!it) return;
+    var v = it.values, p = it.plan;
+    var n = p ? Math.round(p.ratio * 100) : null;
+    html += '<div class="tile' + (p ? (p.good ? " good" : " bad") : "") + '"><div class="tl">' + esc(it.label)
+          + '</div><div class="tv">' + dash(v.main) + "</div>";
+    var mark = p ? "<b>" + (p.good ? "✓" : "!") + "</b>" : "";
+    if (p && key !== "saved_pct") {
+      html += '<div class="meter"><i style="width:' + Math.max(0, Math.min(100, n)) + '%"></i></div>'
+            + '<div class="tp">' + mark + n + "% плана</div>";
+    } else if (p) {
+      html += '<div class="tp">' + mark + (p.good ? "не ниже плана" : "ниже плана") + "</div>";
+    }
+    html += '<div class="tm">план ' + dash(v.plan) + "<br>ср. за год " + dash(v.avg) + "</div></div>";
+  });
+  return html + "</div>";
+}
+
+function flowsHtml(history) {
+  if (!history || history.error) return "";
+  var missing = [];
+  history.flows.forEach(function (f) {
+    var what = [];
+    if (f.income === null) what.push("доход");
+    if (f.expense === null) what.push("расход");
+    if (what.length) missing.push(f.title + " (" + what.join(", ") + ")");
+  });
+  var rows = history.flows.slice().reverse().map(function (f) {
+    var nd = "нет данных";
+    return "<tr><td>" + esc(f.title) + "</td><td>" + (f.income === null ? nd : esc(rub(f.income))) + "</td><td>"
+         + (f.expense === null ? nd : esc(rub(f.expense))) + "</td></tr>";
+  }).join("");
+  return '<h2>Доходы и расходы за 12 месяцев</h2><div class="panel">'
+       + '<div class="legend"><span><i style="background:var(--s-inc)"></i>Доход</span>'
+       + '<span><i style="background:var(--s-exp)"></i>Расход</span><span class="muted" id="flow-scale"></span></div>'
+       + '<svg class="chart" id="flow-chart" height="160" role="img" aria-label="Доходы и расходы по месяцам"></svg>'
+       + '<div class="readout" id="flow-read"></div>'
+       + (missing.length ? '<div class="muted">Нет данных: ' + esc(missing.join("; ")) + "</div>" : "")
+       + '<details class="tbl"><summary>Доходы и расходы таблицей</summary><table><tr><th>Месяц</th><th>Доход</th>'
+       + "<th>Расход</th></tr>" + rows + "</table></details></div>";
+}
+
+function compositionHtml(c) {
+  if (!c) return "";
+  if (c.error) return '<h2>Состав капитала</h2><div class="msg">' + esc(c.error) + "</div>";
+  var gross = c.parts.reduce(function (a, p) { return a + Math.abs(p.value); }, 0) || 1;
+  var html = '<h2>Состав капитала</h2><div class="panel">';
+  c.parts.forEach(function (p) {
+    var w = Math.max(0, Math.min(100, Math.abs(p.value) / gross * 100));
+    html += '<div class="part"><span>' + esc(p.label) + '</span><span class="pv">' + esc(rub(p.value))
+          + '<span class="ps"> ' + esc(p.share === null ? "" : pct(p.share)) + '</span></span>'
+          + '<div class="share' + (p.value < 0 ? " neg" : "") + '"><i style="width:' + w.toFixed(1) + '%"></i></div></div>';
+  });
+  html += '<div class="part sum"><span>Капитал</span><span class="pv">' + esc(rub(c.capital)) + "</span></div></div>";
+  html += '<h2>Деньги и резервы по валютам</h2><div class="panel">';
+  c.currencies.forEach(function (x) {
+    html += '<div class="part"><span>' + esc(x.cur) + '</span><span class="pv">'
+          + esc(x.cur === "RUB" ? rub(x.amount) : money(x.amount, x.cur) + " = " + rub(x.rub)) + "</span></div>";
+  });
+  return html + "</div>";
+}
+
+function renderSummary() {
+  var h = data.history;
+  $("tab-sum").innerHTML = heroCard(data.kpi, h) + tilesHtml(data.kpi) + flowsHtml(h) + compositionHtml(data.composition);
+  if (h && !h.error) {
+    capitalChart(h.capital);
+    flowChart(h.flows);
+  }
+}
+
+/** Последняя точка графика - капитал текущего месяца из показателей листа (после записи он меняется). */
+function syncCurrentPoint() {
+  var h = data.history, cap = kpiBy(data.kpi).capital;
+  if (!h || h.error || !cap || typeof cap.num !== "number") return;
+  var last = h.capital[h.capital.length - 1];
+  last.value = cap.num;
+  var by = kpiBy(data.kpi), f = h.flows[h.flows.length - 1];
+  if (by.earned && typeof by.earned.num === "number") f.income = by.earned.num;
+  if (by.spent && typeof by.spent.num === "number") f.expense = by.spent.num;
+}
+
+/** Линия капитала: разрывы на пропусках, точка в конце, касание - месяц и значение. */
+function capitalChart(points) {
+  var svg = $("cap-chart");
+  if (!svg) return;
+  var W = svg.clientWidth || 340, H = 150, top = 10, bottom = 18, left = 46, right = 8;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  var vals = points.map(function (p) { return p.value; }).filter(function (v) { return v !== null; });
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  var pad = (hi - lo) * 0.08 || hi * 0.05 || 1;
+  lo -= pad; hi += pad;
+  var x = function (i) { return left + (W - left - right) * (points.length === 1 ? 1 : i / (points.length - 1)); };
+  var y = function (v) { return top + (H - top - bottom) * (1 - (v - lo) / (hi - lo)); };
+  [0, 0.5, 1].forEach(function (k) {
+    var v = lo + pad + (hi - lo - 2 * pad) * k, yy = y(v);
+    svg.appendChild(svgEl("line", { x1: left, x2: W, y1: yy, y2: yy, "class": "grid" }));
+    var t = svgEl("text", { x: 0, y: yy + 3.5 });
+    t.textContent = mln(v);
+    svg.appendChild(t);
+  });
+  // годы по оси X: подпись у каждого января
+  points.forEach(function (p, i) {
+    if (p.key.slice(5) !== "01") return;
+    var t = svgEl("text", { x: x(i), y: H - 4, "text-anchor": "middle" });
+    t.textContent = p.key.slice(0, 4);
+    svg.appendChild(t);
+  });
+  var d = "", pen = false;
+  points.forEach(function (p, i) {
+    if (p.value === null) { pen = false; return; }
+    d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(p.value).toFixed(1);
+    pen = true;
+  });
+  svg.appendChild(svgEl("path", { d: d, fill: "none", stroke: "var(--s-cap)", "stroke-width": 2,
+                                  "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  var cross = svgEl("line", { y1: top, y2: H - bottom, stroke: "var(--hint)", "stroke-width": 1, visibility: "hidden" });
+  var dot = svgEl("circle", { r: 4.5, fill: "var(--s-cap)", stroke: "var(--card)", "stroke-width": 2 });
+  svg.appendChild(cross);
+  svg.appendChild(dot);
+  var first = points.filter(function (p) { return p.value !== null; })[0], last = points[points.length - 1];
+  function show(i, active) {
+    var p = points[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
+    cross.setAttribute("visibility", active ? "visible" : "hidden");
+    if (p.value !== null) {
+      dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p.value)); dot.setAttribute("visibility", "visible");
+    } else {
+      dot.setAttribute("visibility", "hidden");
+    }
+    $("cap-read").textContent = p.title + ": " + (p.value === null ? "нет данных" : rub(p.value));
+  }
+  show(points.length - 1, false);
+  $("cap-ends").innerHTML = "<span>" + esc(first.title) + " <b>" + esc(mln(first.value)) + "</b></span><span>"
+                          + esc(last.title) + " <b>" + esc(mln(last.value)) + "</b></span>";
+  function pick(ev) {
+    var r = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    var i = Math.round((px / r.width * W - left) / (W - left - right) * (points.length - 1));
+    show(Math.max(0, Math.min(points.length - 1, i)), true);
+  }
+  svg.addEventListener("pointerdown", pick);
+  svg.addEventListener("pointermove", function (ev) { if (ev.buttons || ev.pointerType === "mouse") pick(ev); });
+  svg.addEventListener("pointerleave", function () { show(points.length - 1, false); });
+}
+
+/** Пары столбиков «доход / расход» за 12 месяцев, касание - месяц, оба значения и разность. */
+function flowChart(flows) {
+  var svg = $("flow-chart");
+  if (!svg) return;
+  var W = svg.clientWidth || 340, H = 160, top = 8, bottom = 18;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  var all = [];
+  flows.forEach(function (f) { [f.income, f.expense].forEach(function (v) { if (v !== null) all.push(v); }); });
+  var hi = Math.max.apply(null, all.length ? all : [1]) || 1;
+  var slot = W / flows.length, bw = Math.max(3, Math.min(14, (slot - 6) / 2));
+  var y = function (v) { return top + (H - top - bottom) * (1 - Math.max(0, v) / hi); };
+  var base = H - bottom;
+  svg.appendChild(svgEl("line", { x1: 0, x2: W, y1: base, y2: base, "class": "grid" }));
+  $("flow-scale").textContent = "высота столбика до " + mln(hi);
+  var bars = [];
+  function bar(x0, v, color) {
+    if (v === null) {
+      var t = svgEl("text", { x: x0 + bw / 2, y: base - 3, "text-anchor": "middle" });
+      t.textContent = "-";
+      svg.appendChild(t);
+      return null;
+    }
+    var yy = y(v), h = Math.max(0, base - yy), r = Math.min(4, bw / 2, h);
+    // скругление 4 px только сверху, у оси - прямой край
+    var d = "M" + x0 + " " + base + "V" + (yy + r) + "Q" + x0 + " " + yy + " " + (x0 + r) + " " + yy
+          + "H" + (x0 + bw - r) + "Q" + (x0 + bw) + " " + yy + " " + (x0 + bw) + " " + (yy + r) + "V" + base + "Z";
+    var el = svgEl("path", { d: d, fill: color });
+    svg.appendChild(el);
+    return el;
+  }
+  flows.forEach(function (f, i) {
+    var cx = slot * i + slot / 2;
+    bars.push([bar(cx - bw - 1, f.income, "var(--s-inc)"), bar(cx + 1, f.expense, "var(--s-exp)")]);
+    var t = svgEl("text", { x: cx, y: H - 4, "text-anchor": "middle" });
+    t.textContent = MONTHS_SHORT[Number(f.key.slice(5)) - 1];
+    svg.appendChild(t);
+  });
+  function show(i, active) {
+    var f = flows[i], nd = "нет данных";
+    bars.forEach(function (pair, j) {
+      pair.forEach(function (b) { if (b) b.setAttribute("opacity", !active || j === i ? 1 : 0.45); });
+    });
+    var diff = f.income !== null && f.expense !== null ? ", разность " + signed(f.income - f.expense) : "";
+    $("flow-read").textContent = f.title + ": доход " + (f.income === null ? nd : rub(f.income)) + ", расход "
+                               + (f.expense === null ? nd : rub(f.expense)) + diff;
+  }
+  show(flows.length - 1, false);
+  svg.addEventListener("pointerdown", function (ev) {
+    var r = svg.getBoundingClientRect();
+    show(Math.max(0, Math.min(flows.length - 1, Math.floor((ev.clientX - r.left) / r.width * flows.length))), true);
+  });
+}
+
+// ---- вкладки ввода: «Остатки» и «Доходы» ----
+
+function startText(item) {
+  if (item.formula) return formulaToInput(item.formula);
+  return typeof item.value === "number" ? String(item.value).replace(".", ",") : String(item.value || "");
+}
+
+function groupSum(key, items) {
+  if (key === "assets") {
+    var s = items.reduce(function (a, it) { return a + (typeof it.worth === "number" ? it.worth : 0); }, 0);
+    return rub(s);
+  }
+  var t = data.totals && data.totals[key];
+  return typeof t === "number" ? rub(t) : "";
+}
+
+/** Выражение для людей: «1000+34,50» -> «1 000 + 34,50», умножение - «×». */
+function pretty(text) {
+  var t = String(text || "").replace(/\s/g, "");
+  if (!t) return "пусто";
+  return t.replace(/\d+/g, function (d, at) {
+    return t.charAt(at - 1) === "," ? d : d.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+  }).replace(/(?!^)([+\-*])/g, " $1 ").replace(/\*/g, "×");
+}
+/** Запись ячейки дохода: «1 000 + 34,50»; сложная формула - как в учёте. */
+function entryText(it) { return it.simple === false ? startText(it) : pretty(startText(it)); }
+function plus(x) { return (x > 0 ? "+" : "") + money(x); }
+function base(it) { return typeof it.value === "number" ? it.value : 0; }
+
+function listHead(placeholder) {
+  return '<input class="search" type="search" placeholder="' + placeholder + '" autocomplete="off" aria-label="'
+       + placeholder + '"><div class="muted qnone" hidden>Ничего не найдено</div><div class="result">' + result + "</div>";
+}
+function groupHead(key, title, sum, n) {
+  return '<details class="grp" data-key="' + key + '"><summary><span class="gname">' + esc(title)
+       + '</span><span class="gsum">' + esc(sum ? sum + ", " : "") + n + " поз.</span></summary>";
+}
+function rowHead(it, inner) {
+  return '<div class="item" id="i' + it.row + '" data-label="' + esc(it.label.toLowerCase()) + '">'
+       + '<div class="row1" role="button" tabindex="0" data-row="' + it.row + '">' + inner + "</div>";
+}
+/** Поля, строки и поиск одной вкладки ввода. */
+function wire(box) {
+  Array.prototype.forEach.call(box.querySelectorAll("input.amt"), function (el) {
+    el.addEventListener("input", function () { check(el.id.slice(1)); });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll(".row1"), function (el) {
+    var go = function () { toggle(el.getAttribute("data-row")); };
+    el.addEventListener("click", go);
+    el.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+  });
+  Array.prototype.forEach.call(box.querySelectorAll("button.link"), function (el) {
+    el.addEventListener("click", function () { switchMode(el.id.slice(1)); });
+  });
+  box.querySelector(".search").addEventListener("input", function () { search(box); });
+}
+/** Забыть поля одной вкладки (перед её перерисовкой); поля другой вкладки остаются. */
+function dropFields(name) {
+  Object.keys(fields).forEach(function (row) { if (fields[row].tab === name) delete fields[row]; });
+  if (openRow && !fields[openRow]) openRow = null;
+}
+
+function renderInput() {
+  dropFields("input");
+  var html = listHead("Найти позицию");
+  ORDER.forEach(function (key) {
+    var items = data.groups[key];
+    if (!items || !items.length) return;
+    html += groupHead(key, TITLES[key], groupSum(key, items), items.length);
+    if (key === "assets") html += '<div class="hint">' + esc(VALUATION_HINT) + "</div>";
+    items.forEach(function (it) {
+      var start = startText(it);
+      fields[it.row] = { item: it, tab: "input", start: start };
+      var n = daysAgo(it.date);
+      var sub = it.kind === "position"
+        ? '<small class="' + (n !== null && n > OLD_DAYS ? "old" : "") + '">' + esc(day(it.date)) + "</small>"
+        : "<small>доля " + Math.round(it.share * 100) + "% = " + esc(rub(it.worth)) + "</small>";
+      html += rowHead(it, '<span class="label">' + esc(it.label)
+            + (it.cur && it.cur !== "RUB" && it.label.indexOf(it.cur) < 0 ? '<span class="cur">' + esc(it.cur) + "</span>" : "") + "</span>"
+            + '<span class="meta"><span id="v' + it.row + '">' + esc(shown(it.value, "", it.cur)) + "</span>" + sub + "</span>")
+            + '<div class="edit" id="w' + it.row + '" hidden><input class="amt" id="f' + it.row
+            + '" inputmode="decimal" autocomplete="off" value="' + esc(start) + '">'
+            + '<div class="err" id="e' + it.row + '"></div><div class="was">в учёте: '
+            + esc(shown(it.value, it.formula, it.cur)) + "</div></div></div>";
+    });
+    html += "</details>";
+  });
+  $("tab-input").innerHTML = html;
+  wire($("tab-input"));
+  updateSave();
+}
+
+function renderIncome() {
+  dropFields("inc");
+  var box = $("tab-inc"), inc = data.incomes;
+  if (!inc || inc.error) {
+    box.innerHTML = '<div class="msg">' + esc(inc ? inc.error : "Доходы не прочитаны.") + "</div>";
+    updateSave();
+    return;
+  }
+  var html = listHead("Найти доход или трату");
+  INC_ORDER.forEach(function (key) {
+    var items = inc.groups[key];
+    if (!items || !items.length) return;
+    var t = inc.totals && inc.totals[key];
+    html += groupHead(key, INC_TITLES[key], t && t.display, items.length);
+    items.forEach(function (it) {
+      var r = it.row;
+      html += rowHead(it, '<span class="label">' + esc(it.label) + '</span><span class="meta"><span id="v' + r + '">'
+            + esc(it.display || "пусто") + "</span></span>") + '<div class="edit" id="w' + r + '" hidden>';
+      if (it.broken) {
+        html += '<div class="err">В ячейке ошибка, исправьте её в учёте.</div>';
+      } else {
+        fields[r] = { item: it, tab: "inc", mode: "add", start: "" };
+        html += '<div class="mlabel" id="l' + r + '">Прибавить к сумме</div>'
+              + '<input class="amt" id="f' + r + '" inputmode="decimal" autocomplete="off" placeholder="Сумма, например 50 000">'
+              + '<div class="err" id="e' + r + '"></div><div class="now" id="s' + r + '"></div>';
+      }
+      html += '<div class="was">в учёте: ' + esc(entryText(it)) + "</div>";
+      if (!it.broken) {
+        html += it.simple ? '<button type="button" class="link" id="x' + r + '">Исправить запись</button>'
+                          : '<div class="was">Формула сложная, исправьте её в учёте. Прибавлять можно.</div>';
+      }
+      html += "</div></div>";
+    });
+    html += "</details>";
+  });
+  box.innerHTML = html;
+  wire(box);
+  updateSave();
+}
+
+/** «Прибавить к сумме» <-> «Исправить запись» (вся запись ячейки в поле). */
+function switchMode(row) {
+  var f = fields[row], el = $("f" + row);
+  f.mode = f.mode === "add" ? "set" : "add";
+  f.start = f.mode === "set" ? startText(f.item) : "";
+  el.value = f.start;
+  el.placeholder = f.mode === "set" ? "Пусто - 0" : "Сумма, например 50 000";
+  $("l" + row).textContent = f.mode === "set" ? "Запись целиком" : "Прибавить к сумме";
+  $("x" + row).textContent = f.mode === "set" ? "Прибавить сумму" : "Исправить запись";
+  check(row);
+  el.focus();
+}
+
+// ---- поле ввода на виду ----
+// Страница в рамке Google не знает высоты клавиатуры телефона, и сам браузер прокручивает её неточно: поле
+// уезжало под клавиатуру (замечание владельца 20.12.2026). Поэтому активное поле держим на пятой части
+// высоты экрана сверху - клавиатура закрывает нижнюю половину.
+var KEEP_AT = 0.2;
+function isAmt(el) { return !!(el && el.classList && el.classList.contains("amt")); }
+function keepInView(el, always) {
+  if (!el || document.activeElement !== el) return;
+  var r = el.getBoundingClientRect(), h = window.innerHeight, at = h * KEEP_AT;
+  if (always ? Math.abs(r.top - at) > 24 : r.top < 8 || r.bottom > h * 0.5) window.scrollBy(0, r.top - at);
+}
+function watchFocus() {
+  document.addEventListener("focusin", function (ev) {
+    if (!isAmt(ev.target)) return;
+    document.body.classList.add("editing");
+    [0, 300, 650].forEach(function (t) { setTimeout(function () { keepInView(ev.target, true); }, t); });
+  });
+  document.addEventListener("focusout", function (ev) {
+    if (!isAmt(ev.target)) return;
+    setTimeout(function () { if (!isAmt(document.activeElement)) document.body.classList.remove("editing"); }, 300);
+  });
+  document.addEventListener("input", function (ev) {
+    if (isAmt(ev.target)) requestAnimationFrame(function () { keepInView(ev.target, false); });
+  });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { keepInView(document.activeElement, true); });
+}
+
+/** Одно поле ввода открыто: нажатие по строке открывает его поле и закрывает прошлое. */
+function toggle(row) {
+  if (openRow && openRow !== row && $("w" + openRow)) $("w" + openRow).hidden = true;
+  var w = $("w" + row);
+  w.hidden = !w.hidden;
+  openRow = w.hidden ? null : row;
+  if (!w.hidden && $("f" + row)) $("f" + row).focus();
+}
+
+function search(box) {
+  var q = box.querySelector(".search").value.trim().toLowerCase();
+  var groups = box.querySelectorAll("details.grp");
+  if (q && !box.savedOpen) box.savedOpen = Array.prototype.map.call(groups, function (d) { return d.open; });
+  var any = false;
+  Array.prototype.forEach.call(groups, function (d, i) {
+    var hit = 0;
+    Array.prototype.forEach.call(d.querySelectorAll(".item"), function (el) {
+      var ok = !q || el.getAttribute("data-label").indexOf(q) >= 0;
+      el.hidden = !ok;
+      if (ok) hit++;
+    });
+    if (q) { d.hidden = !hit; d.open = !!hit; }
+    else { d.hidden = false; if (box.savedOpen) d.open = box.savedOpen[i]; }
+    if (hit) any = true;
+  });
+  if (!q) box.savedOpen = null;
+  box.querySelector(".qnone").hidden = !q || any;
+}
+
+function check(row) {
+  var f = fields[row];
+  if (f.tab === "inc") { checkIncome(row, f); updateSave(); return; }
+  var el = $("f" + row), text = el.value;
+  f.parsed = parseAmount(text);
+  f.changed = text.replace(/\s/g, "") !== f.start.replace(/\s/g, "");
+  el.classList.toggle("changed", f.changed && f.parsed.ok);
+  el.classList.toggle("bad", !f.parsed.ok);
+  $("i" + row).classList.toggle("changed", f.changed && f.parsed.ok);
+  $("v" + row).textContent = f.changed && f.parsed.ok ? money(f.parsed.total, f.item.cur) : shown(f.item.value, "", f.item.cur);
+  $("e" + row).textContent = f.parsed.ok ? (f.parsed.isSum ? "= " + money(f.parsed.total, f.item.cur) : "") : f.parsed.error;
+  updateSave();
+}
+
+/** Доход: прибавление (пустое поле - нет изменения, ноль - ошибка) или исправление записи целиком. */
+function checkIncome(row, f) {
+  var el = $("f" + row), text = el.value, it = f.item, now = "";
+  if (f.mode === "add") {
+    f.parsed = text.replace(/\s/g, "") ? parseAmount(text) : null;
+    if (f.parsed && f.parsed.ok && f.parsed.total === 0) f.parsed = { ok: false, error: "введите сумму, отличную от нуля" };
+    f.changed = !!(f.parsed && f.parsed.ok);
+    if (f.changed) {
+      f.total = Math.round((base(it) + f.parsed.total) * 100) / 100;
+      now = "станет " + money(f.total) + " (" + plus(f.parsed.total) + ")";
+    }
+  } else {
+    f.parsed = parseExpression(text);
+    f.changed = f.parsed.ok && text.replace(/\s/g, "") !== f.start.replace(/\s/g, "");
+    if (f.changed) { f.total = f.parsed.total; now = "станет " + money(f.total); }
+  }
+  var bad = !!(f.parsed && !f.parsed.ok);
+  el.classList.toggle("changed", f.changed);
+  el.classList.toggle("bad", bad);
+  $("i" + row).classList.toggle("changed", f.changed);
+  $("v" + row).textContent = f.changed ? rub(f.total) : (it.display || "пусто");
+  $("e" + row).textContent = bad ? f.parsed.error : "";
+  $("s" + row).textContent = now;
+}
+
+function changes() {
+  return Object.keys(fields).map(function (row) { return fields[row]; }).filter(function (f) { return f.changed; });
+}
+
+function updateSave() {
+  var list = changes();
+  Object.keys(INPUT_TABS).forEach(function (name) {
+    var n = list.filter(function (f) { return f.tab === name; }).length;
+    $("t-" + name).innerHTML = INPUT_TABS[name] + (n ? '<span class="badge">' + n + "</span>" : "");
+  });
+  var btn = $("btn-save");
+  if (!btn) return;
+  var all = Object.keys(fields).map(function (r) { return fields[r]; });
+  var bad = all.some(function (f) { return f.parsed && !f.parsed.ok; });
+  btn.disabled = !data.active || bad || !list.length;
+  btn.textContent = !data.active ? "Откройте новый месяц в настройках" : bad ? "Исправьте ошибки" : list.length ? "Сохранить (" + list.length + ")" : "Нет изменений";
+}
+
+function bar(buttons) {
+  var b = $("bar");
+  b.innerHTML = "";
+  buttons.forEach(function (x, i) {
+    var el = document.createElement("button");
+    el.type = "button";
+    el.textContent = x[0];
+    if (x[2]) el.id = "btn-" + x[2];
+    if (i === 0 && buttons.length > 1) el.className = "second";
+    el.onclick = x[1];
+    b.appendChild(el);
+  });
+  showPanes();
+}
+
+// ---- вкладки ----
+
+/** Что видно: вкладка, список «Проверьте изменения» вместо вкладки ввода, нижняя кнопка - на вкладках ввода. */
+function showPanes() {
+  var input = tab in INPUT_TABS;
+  $("tab-sum").hidden = tab !== "sum";
+  $("tab-input").hidden = reviewing || tab !== "input";
+  $("tab-inc").hidden = reviewing || tab !== "inc";
+  $("tab-review").hidden = !reviewing || !input;
+  ["sum", "input", "inc"].forEach(function (name) { $("t-" + name).setAttribute("aria-selected", String(name === tab)); });
+  $("bar").style.display = input && $("bar").children.length ? "flex" : "none";
+}
+
+function showTab(name) {
+  if (reviewing) back();   // переход на другую вкладку отменяет подтверждение, введённое остаётся
+  tab = name;
+  showPanes();
+  if (name === "sum") renderSummary();   // ширина графиков известна только на видимой вкладке
+  window.scrollTo(0, 0);
+}
+
+// ---- тема и данные запуска ----
+
+function applyTheme(t) {
+  if (!t) return;
+  // Тёмная тема - по яркости фона Telegram: от неё зависят цвета «лучше / хуже плана» и серий графиков.
+  var m = /^#?([0-9a-f]{6})$/i.exec(String(t.bg_color || ""));
+  if (m) {
+    var x = parseInt(m[1], 16), lum = (0.299 * (x >> 16) + 0.587 * ((x >> 8) & 255) + 0.114 * (x & 255)) / 255;
+    document.documentElement.classList.toggle("dark", lum < 0.5);
+  }
+  var map = { bg_color: "--bg", text_color: "--text", hint_color: "--hint", button_color: "--accent",
+              button_text_color: "--accent-text", secondary_bg_color: "--card" };
+  Object.keys(map).forEach(function (k) { if (t[k]) document.documentElement.style.setProperty(map[k], t[k]); });
+}
+
+function start() {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+  ["sum", "input", "inc"].forEach(function (name) { $("t-" + name).onclick = function () { showTab(name); }; });
+  watchFocus();
+  if (tg && tg.initData) {
+    initData = tg.initData;
+    applyTheme(tg.themeParams);
+    load();
+    return;
+  }
+  (function (loc) {
+    var launch = launchFromHash(loc.hash);   // из logic.gs, см. doGet
+    applyTheme(launch.theme);
+    initData = launch.initData;
+    if (!initData) { fail("Откройте Mini App через кнопку «Финансы» в боте."); return; }
+    load();
+  })({hash:location.hash.slice(1)});
+}
+
+function fail(text) {
+  $("sub").textContent = "";
+  tab = "sum";
+  reviewing = false;
+  $("tab-sum").hidden = false;
+  $("tab-sum").innerHTML = '<div class="msg">' + esc(text) + "</div>";
+  ["tab-input", "tab-inc", "tab-review"].forEach(function (id) { $(id).innerHTML = ""; $(id).hidden = true; });
+  $("bar").style.display = "none";
+  $("tabs").style.display = "none";
+}
+
+function load() {
+  $("sub").textContent = "Загрузка…";
+  cloudCall()
+    .withSuccessHandler(function (res) {
+      data = res;
+      result = "";
+      $("sub").textContent = data.sheet;
+      $("tabs").style.display = "flex";
+      renderInput();
+      renderIncome(); setupControls();
+      bar([["Сохранить", review, "save"]]);
+      updateSave();
+      showTab(tab);
+    })
+    .withFailureHandler(function (e) { fail(errText(e)); })
+    .load(initData);
+}
+
+// ---- подтверждение и запись ----
+
+/** Строка списка «было -> станет»: у доходов - с суммой прибавления. */
+function reviewLine(f) {
+  var it = f.item;
+  if (f.tab === "inc" && f.mode === "add") {
+    return esc(money(base(it))) + " -> <b>" + esc(money(f.total)) + " (" + esc(plus(f.parsed.total)) + ")</b>";
+  }
+  if (f.tab === "inc") {
+    return esc(entryText(it)) + " -> <b>" + esc(pretty($("f" + it.row).value || "0")) + " = " + esc(money(f.total)) + "</b>";
+  }
+  var now = f.parsed.isSum ? $("f" + it.row).value + " = " + money(f.parsed.total, it.cur) : money(f.parsed.total, it.cur);
+  return esc(shown(it.value, it.formula, it.cur)) + " -> <b>" + esc(now) + "</b>";
+}
+
+function review() {
+  var list = changes();
+  if (!list.length) return;
+  var html = '<div class="msg"><b>Проверьте изменения</b>';
+  Object.keys(INPUT_TABS).forEach(function (name) {
+    var part = list.filter(function (f) { return f.tab === name; });
+    if (!part.length) return;
+    html += '<div class="rh">' + INPUT_TABS[name] + "</div>";
+    part.forEach(function (f) { html += '<div class="line">' + esc(f.item.label) + "<br>" + reviewLine(f) + "</div>"; });
+  });
+  html += '<div class="err" id="send-err"></div></div>';
+  $("tab-review").innerHTML = html;
+  reviewing = true;
+  window.scrollTo(0, 0);
+  bar([["Назад", back], ["Подтвердить", send, "send"]]);
+}
+
+function back() {
+  reviewing = false;
+  $("tab-review").innerHTML = "";
+  bar([["Сохранить", review, "save"]]);
+  updateSave();
+}
+
+function send() {
+  $("btn-send").disabled = true;
+  $("btn-send").textContent = "Сохраняю…";
+  $("send-err").textContent = "";
+  var payload = changes().map(function (f) {
+    var ch = { row: f.item.row, kind: f.item.kind, old: { value: f.item.value, formula: f.item.formula },
+               input: $("f" + f.item.row).value };
+    if (f.tab === "inc") ch.mode = f.mode;
+    return ch;
+  });
+  cloudCall()
+    .withSuccessHandler(done)
+    .withFailureHandler(function (e) {
+      $("btn-send").disabled = false;
+      $("btn-send").textContent = "Подтвердить";
+      $("send-err").textContent = "Проверьте результат. " + errText(e);
+    })
+    .save(initData, payload);
+}
+
+/** После записи: новые значения листа, итог записи над списками, итоги и график - с пересчитанными числами. */
+function done(res) {
+  data=res;
+  ["groups", "totals", "incomes", "kpi", "composition"].forEach(function (k) { if (res[k]) data[k] = res[k]; });
+  syncCurrentPoint();
+  var html = '<div class="msg"><b>Готово</b>';
+  res.written.forEach(function (w) {
+    html += '<div class="line">Записано: ' + esc(w.label) + (typeof w.added === "number" ? " (" + esc(plus(w.added)) + ")" : "") + "</div>";
+  });
+  res.unchanged.forEach(function (w) { html += '<div class="line">Без изменений: ' + esc(w.label) + "</div>"; });
+  res.conflicts.forEach(function (c) {
+    var f = fields[c.row], cur = f ? f.item.cur : "";
+    var now = typeof c.now === "number" ? money(c.now, cur) : pretty(c.now);
+    html += '<div class="line old">Проверьте результат. ' + esc(c.label) + " - в учёте уже " + esc(now)
+         + ", значение поменяли, пока форма была открыта</div>";
+  });
+  result = html + "</div>";
+  reviewing = false;
+  $("tab-review").innerHTML = "";
+  renderInput();
+  renderIncome(); setupControls();
+  bar([["Сохранить", review, "save"]]);
+  updateSave();
+  window.scrollTo(0, 0);
+}
+
+start();
+</script>
+</body>
+</html>
