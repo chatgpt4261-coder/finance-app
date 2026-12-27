@@ -843,6 +843,35 @@
       border-radius: 0;
     }
     .s-row small { color: var(--hint); font-size: 12px; font-weight: 400; white-space: nowrap; }
+    .s-row-main { min-width: 0; }
+    .s-auto-pill {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      vertical-align: 1px;
+    }
+    .s-row-note {
+      display: block;
+      font-size: 11.5px;
+      color: var(--hint);
+      font-weight: 400;
+      margin-top: 2px;
+    }
+    .s-info-box {
+      background: var(--accent-soft);
+      border-left: 3px solid var(--accent);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--text);
+    }
     .s-confirm {
       background: var(--bg);
       border: 1px solid var(--card-border);
@@ -876,7 +905,7 @@
     <div id="tab-inc" hidden></div>
     <div id="tab-review" hidden></div>
   </div>
-  <div class="ver">версия 3.3.0</div>
+  <div class="ver">версия 3.4.0</div>
   <div class="bar" id="bar" style="display:none"></div>
   <nav class="tabs" id="tabs" role="tablist" style="display:none">
     <button type="button" role="tab" id="t-sum" aria-selected="true"></button>
@@ -2192,11 +2221,18 @@ function renderInlineConfirm(container, opts) {
 }
 
 function editableItems() {
+  return data.items;
+}
+
+function autoKindNote(x) {
   var scheduled = data.scheduled || [];
-  return data.items.filter(function (x) { return !x.dacha && !scheduled.includes(x.id); });
+  if (x.dacha != null) return "авто · стоимость прошлого мес. + траты на дачу из резерва";
+  if (scheduled.includes(x.id)) return "авто · по графику ипотеки при открытии месяца";
+  return "";
 }
 
 function itemSummaryText(x) {
+  if (x.dacha != null) return money(Number(x.worth), "RUB");
   if (x.kind === "insurance") return (x.until || "") + (x.price ? " · " + x.price : "");
   if (x.kind === "assets") return money(Number(x.value), "RUB") + " × " + Math.round(Number(x.share) * 100) + "%";
   if (x.kind === "share_plan") return pct(Number(x.value));
@@ -2320,9 +2356,12 @@ function renderSettingsHome() {
     html += '<details class="s-grp" data-sgrp><summary><span>' + esc(grp.title) +
       '</span><span class="muted">' + list.length + "</span></summary>";
     list.forEach(function (x) {
+      var note = autoKindNote(x);
       html += '<button type="button" class="s-row" data-id="' + x.id + '" data-label="' +
-        esc(x.label.toLowerCase()) + '"><span>' + esc(x.label) +
-        (x.cur ? " · " + esc(x.cur) : "") + "</span><small>" + esc(itemSummaryText(x)) + "</small></button>";
+        esc(x.label.toLowerCase()) + '"><span class="s-row-main">' + esc(x.label) +
+        (x.cur ? " · " + esc(x.cur) : "") +
+        (note ? '<span class="s-auto-pill">авто</span><span class="s-row-note">' + esc(note) + "</span>" : "") +
+        "</span><small>" + esc(itemSummaryText(x)) + "</small></button>";
     });
     html += "</details>";
   });
@@ -2363,17 +2402,28 @@ function renderSettingsHome() {
 function renderEditView(x) {
   setDialogHeader(x.label, renderSettingsHome);
   var box = $("settings-body");
+  var isDacha = x.dacha != null;
+  var isLoan = (data.scheduled || []).includes(x.id);
   var specs = x.kind === "insurance"
     ? [["until", "Дата ГГГГ-ММ-ДД или ∞", x.until], ["price", "Цена или плательщик", x.price]]
-    : [["input", "Сумма или выражение", x.expr || x.value]];
+    : [["input", isDacha ? "Итоговая оценка дачи, ₽" : "Сумма или выражение",
+        isDacha ? String(x.worth) : (x.expr || x.value)]];
   if (x.kind === "assets") specs.push(["share", "Доля от 0 до 1", x.share]);
   if (x.kind === "debts") specs.push(["payment", "Ежемесячный платёж", x.payment]);
   if (LIST_KIND_SET.has(x.kind)) {
     specs.unshift(["label", "Название", x.label]);
   }
   var referenced = data.referenced || [];
-  var canDelete = LIST_KIND_SET.has(x.kind) && !referenced.includes(x.id);
-  var html = specs.map(function (s) {
+  var canDelete = LIST_KIND_SET.has(x.kind) && !isDacha && !isLoan && !referenced.includes(x.id);
+  var infoHtml = "";
+  if (isDacha) {
+    infoHtml = '<div class="s-info-box"><b>Авторасчёт:</b> стоимость прошлого месяца + траты на дачу из «Трат из резерва». ' +
+      "Можно вручную переоценить итоговую стоимость - дальнейшие траты из резерва продолжат прибавляться к новой оценке.</div>";
+  } else if (isLoan) {
+    infoHtml = '<div class="s-info-box"><b>Авторасчёт по графику ипотеки:</b> остаток уменьшается сам при открытии каждого месяца. ' +
+      "Если изменить остаток вручную (например, после досрочного погашения), авторасчёт по старому графику отключится, чтобы сумма не откатилась назад.</div>";
+  }
+  var html = infoHtml + specs.map(function (s) {
     return "<label>" + esc(s[1]) + '<input id="setting-' + s[0] + '" value="' + esc(s[2] ?? "") + '"></label>';
   }).join("") +
     '<button type="button" class="s-full" id="s-check-edit">Проверить</button>';
