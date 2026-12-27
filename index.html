@@ -136,8 +136,18 @@
       padding: 8px 12px;
       border-radius: 12px;
       width: auto;
+      position: relative;
     }
     #manage[hidden] { display: none; }
+    .dot-alert {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--warn);
+      display: inline-block;
+      flex: none;
+    }
+    .dot-alert.err { background: var(--error); }
     h2 {
       font-size: 15px;
       font-weight: 600;
@@ -707,6 +717,96 @@
       margin: 8px 0;
     }
     .s-card b { display: block; margin-bottom: 4px; font-size: 14.5px; }
+    .s-sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: 16px 2px 6px;
+    }
+    .s-sec-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--hint);
+    }
+    .s-mini-add {
+      flex: none;
+      width: auto;
+      padding: 6px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .s-alert-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin: 0 0 10px;
+    }
+    .s-alert-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--hint);
+      margin-bottom: 6px;
+    }
+    .s-alert {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+      background: none;
+      color: var(--text);
+      text-align: left;
+      border-radius: 0;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .s-alert:first-of-type { border-top: 0; padding-top: 2px; }
+    .s-alert-sub { display: block; font-size: 12px; color: var(--hint); font-weight: 400; margin-top: 1px; }
+    .s-pill {
+      flex: none;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .s-pill.err { background: var(--bad-soft); color: var(--error); }
+    .s-pill.warn { background: rgba(245, 166, 35, 0.16); color: var(--warn); }
+    .s-stat-sub {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--hint);
+      margin: 10px 0 4px;
+    }
+    .s-stat-sub:first-child { margin-top: 2px; }
+    .s-stat {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      padding: 6px 0;
+      border-top: 1px solid var(--line);
+      font-size: 13.5px;
+    }
+    .s-stat:first-of-type { border-top: 0; }
+    .s-stat-l { color: var(--text); }
+    .s-stat-l small { display: block; color: var(--hint); font-size: 11.5px; margin-top: 1px; }
+    .s-stat-v { font-weight: 600; white-space: nowrap; text-align: right; }
+    .s-stat-v.good { color: var(--good); }
+    .s-stat-v.bad { color: var(--error); }
     .s-grp {
       background: var(--card);
       border: 1px solid var(--card-border);
@@ -775,7 +875,7 @@
     <div id="tab-inc" hidden></div>
     <div id="tab-review" hidden></div>
   </div>
-  <div class="ver">версия 3.2.0</div>
+  <div class="ver">версия 3.2.1</div>
   <div class="bar" id="bar" style="display:none"></div>
   <nav class="tabs" id="tabs" role="tablist" style="display:none">
     <button type="button" role="tab" id="t-sum" aria-selected="true"></button>
@@ -1959,6 +2059,7 @@ function done(res) {
   reviewing = false;
   $("tab-review").innerHTML = "";
   $("sub").textContent = data.sheet;
+  updateManageBadge();
   renderTopNotice();
   renderInput();
   renderIncome();
@@ -2102,9 +2203,39 @@ function itemSummaryText(x) {
   return money(Number(x.value), x.cur || "RUB");
 }
 
+function daysWord(n) {
+  var a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return "дней";
+  if (b === 1) return "день";
+  if (b >= 2 && b <= 4) return "дня";
+  return "дней";
+}
+function isoToRu(iso) {
+  if (!iso || iso === "∞") return iso || "";
+  var p = String(iso).split("-");
+  return p.length === 3 ? p[2] + "." + p[1] + "." + p[0] : iso;
+}
+function updateManageBadge() {
+  var btn = $("manage");
+  if (!btn || !data) return;
+  var alerts = data.items.filter(function (x) { return x.days != null && x.days <= 60; });
+  var rateAlerts = Object.entries(data.lastRates || {}).filter(function (p) { return p[1].status !== "обновлён"; });
+  var hasErr = alerts.some(function (x) { return x.days < 0; });
+  var hasAny = alerts.length > 0 || rateAlerts.length > 0 || data.canOpenNext;
+  var oldDot = btn.querySelector(".dot-alert");
+  if (oldDot) oldDot.remove();
+  if (hasAny) {
+    var dot = document.createElement("span");
+    dot.className = "dot-alert" + (hasErr ? " err" : "");
+    dot.title = hasErr ? "Есть просроченные напоминания" : "Есть напоминания";
+    btn.appendChild(dot);
+  }
+}
+
 function renderSettingsHome() {
   setDialogHeader("Управление месяцем", null);
   var box = $("settings-body");
+  var items = editableItems();
   var html = "";
   if (data.canOpenNext) {
     html += '<div class="s-card"><b>Доступен ' + esc(nextMonthTitle(data.month)) + "</b>" +
@@ -2112,36 +2243,70 @@ function renderSettingsHome() {
       '<button type="button" class="s-full" id="s-open-next">Подготовить ' +
       esc(nextMonthIso(data.month).slice(0, 7)) + "</button></div>";
   }
-  var notes = data.items.filter(function (x) { return x.days != null && x.days <= 60; })
-    .map(function (x) {
-      return '<p style="color:var(--' + (x.days < 0 ? "error" : "warn") + ')">' + esc(x.label) + " · " +
-        esc(x.until) + "</p>";
-    }).join("");
-  var rateNotes = Object.entries(data.lastRates || {}).filter(function (pair) { return pair[1].status !== "обновлён"; })
-    .map(function (pair) {
-      return "<p>" + esc(pair[0]) + " · " + esc(pair[1].status) + " · " + esc(pair[1].quote ?? "нет цены") + "</p>";
-    }).join("");
-  var s = data.current;
-  var annual = "<details class='s-grp'><summary>За год и по плану</summary><div style='padding-bottom:10px'>" +
-    [
-      ["Доход", s.year_income],
-      ["Расход", s.year_expense],
-      ["Сохранили", s.year_saved],
-      ["Какпомаслу", s.kpm_total],
-      ["Какпомаслу в среднем", s.kpm_avg],
-      ["Осталось в бюджете", s.budget_left],
-      ["Остаток бюджета в резерв", s.to_reserve],
-    ].map(function (pair) { return "<p>" + pair[0] + " · " + esc(rub(pair[1])) + "</p>"; }).join("") +
-    "<p>Денег хватит, мес. · " + esc(s.months == null ? "нет данных" : s.months.toFixed(1)) + "</p>" +
-    "<p>Рост дохода · " + esc(data.annual?.growth == null ? "нет данных" : pct(data.annual.growth)) +
-    "</p></div></details>";
 
-  html += notes + rateNotes + annual;
-  html += '<button type="button" class="s-full" id="s-add-btn">+ Добавить позицию</button>';
-  html += '<input class="search" id="s-search" type="search" placeholder="Найти позицию в настройках" ' +
-    'autocomplete="off" style="margin-top:10px">';
+  var insAlerts = data.items.filter(function (x) { return x.days != null && x.days <= 60; })
+    .sort(function (a, b) { return a.days - b.days; });
+  var rateAlerts = Object.entries(data.lastRates || {}).filter(function (pair) { return pair[1].status !== "обновлён"; });
+  if (insAlerts.length || rateAlerts.length) {
+    html += '<div class="s-alert-card"><div class="s-alert-title">Напоминания</div>';
+    insAlerts.forEach(function (x) {
+      var isPast = x.days < 0;
+      var badge = isPast
+        ? "Просрочено на " + Math.abs(x.days) + " " + daysWord(x.days)
+        : x.days === 0
+        ? "Истекает сегодня"
+        : "Через " + x.days + " " + daysWord(x.days);
+      html += '<button type="button" class="s-alert" data-alert-id="' + x.id + '"><span>' + esc(x.label) +
+        '<span class="s-alert-sub">Страховка до ' + esc(isoToRu(x.until)) + " · нажмите, чтобы обновить</span></span>" +
+        '<span class="s-pill ' + (isPast ? "err" : "warn") + '">' + esc(badge) + "</span></button>";
+    });
+    rateAlerts.forEach(function (pair) {
+      html += '<div class="s-alert"><span>Курс ' + esc(pair[0]) +
+        '<span class="s-alert-sub">' + esc(pair[1].status) +
+        (pair[1].quote ? " (" + esc(pair[1].quote) + ")" : "") + "</span></span>" +
+        '<span class="s-pill warn">Проверьте</span></div>';
+    });
+    html += "</div>";
+  }
 
-  var items = editableItems();
+  var s = data.current, yr = data.month.slice(0, 4);
+  var growthNote = data.annual?.growth == null
+    ? ""
+    : (data.annual.growth >= 0 ? "+" : "") + pct(data.annual.growth) + " к ср. прошлого года";
+  var budLeft = s.budget_left;
+  var budClass = typeof budLeft === "number" ? (budLeft < 0 ? " bad" : " good") : "";
+  var budSub = typeof budLeft === "number"
+    ? (budLeft < 0 ? "перерасход месячного бюджета" : "осталось в рамках бюджета")
+    : "план бюджета минус траты";
+  var annual = "<details class='s-grp'><summary><span>Сводка за " + esc(yr) +
+    " год и запас</span><span class='muted'>справка</span></summary><div style='padding-bottom:10px'>" +
+    '<div class="s-stat-sub">Нарастающим итогом за ' + esc(yr) + " год</div>" +
+    '<div class="s-stat"><span class="s-stat-l">Заработали за год' +
+    (growthNote ? "<small>" + esc(growthNote) + "</small>" : "") +
+    '</span><span class="s-stat-v pval">' + esc(rub(s.year_income)) + "</span></div>" +
+    '<div class="s-stat"><span class="s-stat-l">Потратили за год</span><span class="s-stat-v pval">' +
+    esc(rub(s.year_expense)) + "</span></div>" +
+    '<div class="s-stat"><span class="s-stat-l">Сохранили за год</span><span class="s-stat-v pval">' +
+    esc(rub(s.year_saved)) + "</span></div>" +
+    '<div class="s-stat"><span class="s-stat-l">Какпомаслу за год<small>в среднем ' +
+    esc(rub(s.kpm_avg)) + " / мес</small></span><span class='s-stat-v pval'>" +
+    esc(rub(s.kpm_total)) + "</span></div>" +
+    '<div class="s-stat-sub">Бюджет текущего месяца</div>' +
+    '<div class="s-stat"><span class="s-stat-l">Остаток бюджета<small>' + esc(budSub) +
+    '</small></span><span class="s-stat-v pval' + budClass + '">' + esc(rub(budLeft)) + "</span></div>" +
+    '<div class="s-stat"><span class="s-stat-l">В резерв из бюджета<small>бюджет минус статьи бюджета</small></span>' +
+    '<span class="s-stat-v pval">' + esc(rub(s.to_reserve)) + "</span></div>" +
+    '<div class="s-stat-sub">Финансовая подушка</div>' +
+    '<div class="s-stat"><span class="s-stat-l">Денег и резервов хватит<small>при среднем расходе за год</small></span>' +
+    '<span class="s-stat-v">' + esc(s.months == null ? "нет данных" : s.months.toFixed(1).replace(".", ",") + " мес.") +
+    "</span></div></div></details>";
+
+  html += annual;
+  html += '<div class="s-sec-head"><span class="s-sec-title">Позиции месяца</span>' +
+    '<button type="button" class="s-mini-add" id="s-add-btn">+ Новая</button></div>';
+  html += '<input class="search" id="s-search" type="search" placeholder="Найти позицию для правки или удаления" ' +
+    'autocomplete="off">';
+
   SETTINGS_GROUPS.forEach(function (grp) {
     var list = items.filter(function (x) { return grp.kinds.includes(x.kind); });
     if (!list.length) return;
@@ -2158,6 +2323,13 @@ function renderSettingsHome() {
   box.innerHTML = html;
   if ($("s-open-next")) $("s-open-next").onclick = renderNextMonthView;
   $("s-add-btn").onclick = function () { renderCreateView("money"); };
+  box.querySelectorAll("[data-alert-id]").forEach(function (btn) {
+    btn.onclick = function () {
+      var id = Number(btn.getAttribute("data-alert-id"));
+      var found = items.find(function (x) { return x.id === id; });
+      if (found) renderEditView(found);
+    };
+  });
   box.querySelectorAll(".s-row").forEach(function (btn) {
     btn.onclick = function () {
       var id = Number(btn.getAttribute("data-id"));
@@ -2423,6 +2595,7 @@ function load() {
       $("sub").textContent = data.sheet;
       $("manage").hidden = false;
       $("manage").onclick = function () { haptic("impact", "light"); openSettings(); };
+      updateManageBadge();
       renderTabLabels();
       $("tabs").style.display = "flex";
       renderTopNotice();
