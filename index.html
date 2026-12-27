@@ -414,6 +414,7 @@
       border-radius: 16px;
       padding: 11px 12px;
     }
+    .cur-card.cur-main { grid-column: 1 / -1; }
     .cur-top {
       display: flex;
       align-items: center;
@@ -875,7 +876,7 @@
     <div id="tab-inc" hidden></div>
     <div id="tab-review" hidden></div>
   </div>
-  <div class="ver">версия 3.2.1</div>
+  <div class="ver">версия 3.3.0</div>
   <div class="bar" id="bar" style="display:none"></div>
   <nav class="tabs" id="tabs" role="tablist" style="display:none">
     <button type="button" role="tab" id="t-sum" aria-selected="true"></button>
@@ -909,7 +910,7 @@ var LABELS = {
     growth: "Рост за месяц",
     months: "Денег хватит, мес",
   },
-  currencies: ["RUB", "USD", "EUR", "CNY"],
+  currencies: ["RUB", "USD", "EUR", "CNY", "VND"],
   history: {
     header: [
       "Месяц", "Лист", "Капитал", "Доход", "Расход",
@@ -1091,7 +1092,7 @@ var MONTHS_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", 
 var INC_TITLES = { incomes: "Активный доход", passive: "Пассивный доход", reserve_spend: "Траты из резерва" };
 var INC_ORDER = ["incomes", "passive", "reserve_spend"];
 var INPUT_TABS = { input: "Остатки", inc: "Доходы" };
-var CUR_SYM = { RUB: "₽", USD: "$", EUR: "€", CNY: "¥" };
+var CUR_SYM = { RUB: "₽", USD: "$", EUR: "€", CNY: "¥", VND: "₫" };
 var PART_COLORS = {
   money: "var(--c-money)",
   reserve: "var(--c-reserve)",
@@ -1218,7 +1219,7 @@ async function invoke(action, params = {}) {
 
 function adapt(raw) {
   const groups = {}, incomes = { groups: {}, totals: {} }, s = raw.current, g = s.g || {};
-  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0 };
+  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0, VND: 0 };
   for (const x of raw.items) {
     const value = x.value === null ? null : Number(x.value);
     if (x.kind === "rate") rates[x.code] = value;
@@ -1264,7 +1265,7 @@ function adapt(raw) {
       cur,
       amount,
       rate: rates[cur],
-      rub: amount * rates[cur],
+      rub: amount * (rates[cur] || 0),
     })),
   };
   const delta = (g.income_plan || 0) - (g.expense_plan || 0);
@@ -1457,7 +1458,7 @@ function compositionHtml(c) {
 
   html += '<h2>Деньги и резервы по валютам</h2><div class="cur-grid">';
   c.currencies.forEach(function (x) {
-    html += '<div class="cur-card"><div class="cur-top">' +
+    html += '<div class="cur-card' + (x.cur === "RUB" ? " cur-main" : "") + '"><div class="cur-top">' +
       '<span class="cur-sym">' + esc(CUR_SYM[x.cur] || x.cur) + '</span>' +
       '<span class="cur-code">' + esc(x.cur) + "</span></div>" +
       '<div class="cur-amt pval">' + esc(x.cur === "RUB" ? rub(x.amount) : money(x.amount, x.cur)) + "</div>" +
@@ -2199,7 +2200,13 @@ function itemSummaryText(x) {
   if (x.kind === "insurance") return (x.until || "") + (x.price ? " · " + x.price : "");
   if (x.kind === "assets") return money(Number(x.value), "RUB") + " × " + Math.round(Number(x.share) * 100) + "%";
   if (x.kind === "share_plan") return pct(Number(x.value));
-  if (x.kind === "rate") return String(x.value).replace(".", ",");
+  if (x.kind === "rate") {
+    var baseStr = String(x.value).replace(".", ",");
+    if (x.code === "VND") {
+      return baseStr + " (" + (Number(x.value) * 10000).toFixed(2).replace(".", ",") + " ₽/10k)";
+    }
+    return baseStr;
+  }
   return money(Number(x.value), x.cur || "RUB");
 }
 
