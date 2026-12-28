@@ -941,7 +941,7 @@ var LABELS = {
     growth: "Рост за месяц",
     months: "Денег хватит, мес",
   },
-  currencies: ["RUB", "USD", "EUR", "CNY", "VND", "UZS"],
+  currencies: ["RUB", "USD", "EUR", "CNY", "VND", "UZS", "KGS"],
   history: {
     header: [
       "Месяц", "Лист", "Капитал", "Доход", "Расход",
@@ -1123,7 +1123,7 @@ var MONTHS_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", 
 var INC_TITLES = { incomes: "Активный доход", passive: "Пассивный доход", reserve_spend: "Траты из резерва" };
 var INC_ORDER = ["incomes", "passive", "reserve_spend"];
 var INPUT_TABS = { input: "Остатки", inc: "Доходы" };
-var CUR_SYM = { RUB: "₽", USD: "$", EUR: "€", CNY: "¥", VND: "₫", UZS: "сўм" };
+var CUR_SYM = { RUB: "₽", USD: "$", EUR: "€", CNY: "¥", VND: "₫", UZS: "сўм", KGS: "сом" };
 var PART_COLORS = {
   money: "var(--c-money)",
   reserve: "var(--c-reserve)",
@@ -1250,7 +1250,7 @@ async function invoke(action, params = {}) {
 
 function adapt(raw) {
   const groups = {}, incomes = { groups: {}, totals: {} }, s = raw.current, g = s.g || {};
-  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0, VND: 0, UZS: 0 };
+  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0, VND: 0, UZS: 0, KGS: 0 };
   for (const x of raw.items) {
     const value = x.value === null ? null : Number(x.value);
     if (x.kind === "rate") rates[x.code] = value;
