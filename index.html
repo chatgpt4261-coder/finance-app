@@ -422,7 +422,7 @@
       margin-bottom: 5px;
     }
     .cur-sym {
-      width: 26px;
+      width: 28px;
       height: 26px;
       border-radius: 8px;
       background: var(--accent-soft);
@@ -433,6 +433,7 @@
       font-size: 13px;
       font-weight: 700;
     }
+    .cur-sym.sm { font-size: 10px; }
     .cur-code { font-size: 12px; font-weight: 600; color: var(--hint); }
     .cur-amt { font-size: 15px; font-weight: 700; }
     .cur-rub { font-size: 12px; color: var(--hint); margin-top: 2px; }
@@ -506,6 +507,7 @@
     }
     .emblem.inc { background: var(--good-soft); color: var(--good); }
     .emblem.spend { background: var(--bad-soft); color: var(--bad); }
+    .emblem.sm { font-size: 10.5px; }
     .row-info { min-width: 0; }
     .label { font-size: 14.5px; font-weight: 500; overflow-wrap: anywhere; display: block; }
     .row-sub { display: block; color: var(--hint); font-size: 12px; margin-top: 1px; }
@@ -905,7 +907,7 @@
     <div id="tab-inc" hidden></div>
     <div id="tab-review" hidden></div>
   </div>
-  <div class="ver">версия 3.4.0</div>
+  <div class="ver">версия 3.5.0</div>
   <div class="bar" id="bar" style="display:none"></div>
   <nav class="tabs" id="tabs" role="tablist" style="display:none">
     <button type="button" role="tab" id="t-sum" aria-selected="true"></button>
@@ -939,7 +941,7 @@ var LABELS = {
     growth: "Рост за месяц",
     months: "Денег хватит, мес",
   },
-  currencies: ["RUB", "USD", "EUR", "CNY", "VND"],
+  currencies: ["RUB", "USD", "EUR", "CNY", "VND", "UZS"],
   history: {
     header: [
       "Месяц", "Лист", "Капитал", "Доход", "Расход",
@@ -1121,7 +1123,7 @@ var MONTHS_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", 
 var INC_TITLES = { incomes: "Активный доход", passive: "Пассивный доход", reserve_spend: "Траты из резерва" };
 var INC_ORDER = ["incomes", "passive", "reserve_spend"];
 var INPUT_TABS = { input: "Остатки", inc: "Доходы" };
-var CUR_SYM = { RUB: "₽", USD: "$", EUR: "€", CNY: "¥", VND: "₫" };
+var CUR_SYM = { RUB: "₽", USD: "$", EUR: "€", CNY: "¥", VND: "₫", UZS: "сўм" };
 var PART_COLORS = {
   money: "var(--c-money)",
   reserve: "var(--c-reserve)",
@@ -1248,7 +1250,7 @@ async function invoke(action, params = {}) {
 
 function adapt(raw) {
   const groups = {}, incomes = { groups: {}, totals: {} }, s = raw.current, g = s.g || {};
-  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0, VND: 0 };
+  const rates = { RUB: 1 }, quantities = { RUB: 0, USD: 0, EUR: 0, CNY: 0, VND: 0, UZS: 0 };
   for (const x of raw.items) {
     const value = x.value === null ? null : Number(x.value);
     if (x.kind === "rate") rates[x.code] = value;
@@ -1487,8 +1489,9 @@ function compositionHtml(c) {
 
   html += '<h2>Деньги и резервы по валютам</h2><div class="cur-grid">';
   c.currencies.forEach(function (x) {
-    html += '<div class="cur-card' + (x.cur === "RUB" ? " cur-main" : "") + '"><div class="cur-top">' +
-      '<span class="cur-sym">' + esc(CUR_SYM[x.cur] || x.cur) + '</span>' +
+    var sym = CUR_SYM[x.cur] || x.cur;
+    html += '<div class="cur-card"><div class="cur-top">' +
+      '<span class="cur-sym' + (sym.length > 1 ? " sm" : "") + '">' + esc(sym) + '</span>' +
       '<span class="cur-code">' + esc(x.cur) + "</span></div>" +
       '<div class="cur-amt pval">' + esc(x.cur === "RUB" ? rub(x.amount) : money(x.amount, x.cur)) + "</div>" +
       '<div class="cur-rub pval">' + (x.cur === "RUB" ? "основная валюта" : "≈ " + esc(rub(x.rub))) + "</div></div>";
@@ -1768,7 +1771,7 @@ function renderInput() {
         : "";
       html += rowHead(
         it,
-        '<div class="row-left"><span class="emblem">' + esc(emblem) + '</span><div class="row-info">' +
+        '<div class="row-left"><span class="emblem' + (emblem.length > 1 ? " sm" : "") + '">' + esc(emblem) + '</span><div class="row-info">' +
           '<span class="label">' + esc(it.label) + "</span>" + subLeft + "</div></div>" +
           '<span class="meta"><span class="pval" id="v' + it.row + '">' +
           esc(shown(it.value, "", it.cur)) + "</span>" + rubSub + "</span>",
@@ -2238,7 +2241,7 @@ function itemSummaryText(x) {
   if (x.kind === "share_plan") return pct(Number(x.value));
   if (x.kind === "rate") {
     var baseStr = String(x.value).replace(".", ",");
-    if (x.code === "VND") {
+    if (x.code === "VND" || x.code === "UZS") {
       return baseStr + " (" + (Number(x.value) * 10000).toFixed(2).replace(".", ",") + " ₽/10k)";
     }
     return baseStr;
